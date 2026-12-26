@@ -3,7 +3,7 @@ Godot 4.4.1 Standard oder neuer. Entpacken, project.godot importieren,
 den ersten Import der Modelle abwarten und F5 drücken.
 
 KÄSELAGER
-M öffnet die Karte, H das Handbuch, Tab die Bande und N schaltet den Ton um.
+M öffnet die Karte, H das Handbuch, Tab das Freundemenü und N schaltet den Ton um.
 V wechselt zu Fuß zwischen Ego- und Verfolgerkamera. Im Fahrzeug folgt die
 Kamera der Maus. Esc gibt den Mauszeiger frei. Ein Klick fängt ihn wieder ein.
 Zum Abbau die linke Maustaste oder die Leertaste halten.
@@ -19,7 +19,7 @@ ERSTE RUNDE
    einen Talentpunkt und mindestens 14 Sekunden Kernturbo. Jede der 100
    Schichten enthält drei Kerne. Sie sind optional, für spätere Ausrüstung
    braucht ihr aber eine bestimmte Gesamtzahl an Funden.
-2. Lauft zum Mäusebau. Der gelbe Pfeil zeigt die Richtung.
+2. Lauft zum Mäusebau. Aus der Ferne zeigt der gelbe Pfeil die Richtung.
    Auf der runden Bodenplatte öffnet E die Ausrüstung. Die Spitzhacke kostet
    12 Krümel. Die Werkzeugwerte gelten für die gesamte Bande.
 3. B öffnet die Werkstatt. Für 25 Krümel fängt das Klappergebiss an, selbst
@@ -56,12 +56,12 @@ Esc schließt das offene Menü.
 Beim Goldsprint durch drei Tore laufen oder fahren. Die Bande hat dafür
 22 Sekunden Zeit. Als Belohnung gibt es Krümel und 18 Sekunden Goldrausch.
 Nach 5, 25 und 60 Kernen wechselt der Kopfschmuck. Nach Schicht 100 wartet
-die Krone. Über Bande kann der Host dann eine neue Runde beginnen.
+die Krone. Über das Freundemenü kann der Host dann eine neue Runde beginnen.
 
 KOOP
-Alle verwenden dieselbe Projektversion. Eine Person öffnet mit Tab die Bande und wählt
-Spiel hosten. Die übrigen tragen in Bande die LAN-IP des Hosts ein und klicken
-IP beitreten. 127.0.0.1 gilt nur auf demselben Rechner. UDP-Port 27844 muss
+Alle verwenden dieselbe Projektversion. Eine Person öffnet mit Tab das Freundemenü und wählt
+Spiel hosten. Die übrigen tragen im Freundemenü die LAN-IP des Hosts ein und klicken
+Beitreten. 127.0.0.1 gilt nur auf demselben Rechner. UDP-Port 27844 muss
 erreichbar sein. Für Freunde über das Internet ein gemeinsames privates VPN
 oder eine geeignete Portweiterleitung nutzen. Kein Matchmaking, kein Relay.
 Nur für vertraute Gruppen. Der Host speichert unter user://kaese.save.

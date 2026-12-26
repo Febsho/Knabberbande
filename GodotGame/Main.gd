@@ -42,7 +42,6 @@ var race_stage=0
 var race_angles=0.0
 var ring
 var race_label
-var action_hud
 const POWERS=["Nagerwut","Rindenspalter","Wumm!","Parmesanregen","Tiefenstoß","Sägefieber","Sternenregen","Vollgas","Quirlsturm","Saugschub","Dreifachstoß","Supernova"]
 const SKINS=["Gouda-Gigant","Cheddar-Klippe","Emmentaler","Parmesankern","Bergkäse"]
 const COLORS=["ffffff","ffad67","fff8a4","ffce97","affff9"]
@@ -802,10 +801,22 @@ func _unhandled_input(e):
 
 func style(color):
 	var s=StyleBoxFlat.new()
-	s.bg_color=Color("2c1c18fc" if color=="ffebbb" else ("ef872e" if color in ["ffcb39","ffdb62"] else ("452e24" if color=="e8ddc6" else "533727")))
-	s.border_color=Color("946849")
-	s.border_width_bottom=1
-	s.set_corner_radius_all(3)
+	s.set_corner_radius_all(10)
+	match color:
+		"ffebbb":
+			s.bg_color=Color("2a1c1af7")
+			s.set_corner_radius_all(24)
+			s.shadow_size=12
+			s.shadow_offset=Vector2(0,5)
+			s.shadow_color=Color("190f0c55")
+		"ffcb39","ffdb62":
+			s.bg_color=Color(color)
+			s.border_color=Color("bb6f22")
+			s.border_width_bottom=3
+		"e8ddc6":s.bg_color=Color("ffffff0b")
+		"chosen":s.bg_color=Color("ffcc5033")
+		"hover":s.bg_color=Color("ffffff19")
+		_:s.bg_color=Color.TRANSPARENT
 	return s
 
 func widget(parent,text,x,y,w,h,action=null,color="fff8dc",font=19):
@@ -816,9 +827,16 @@ func widget(parent,text,x,y,w,h,action=null,color="fff8dc",font=19):
 	b.text=text
 	b.focus_mode=Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",font)
+	var primary=color=="ffcb39"
 	for kind in ["normal","hover","pressed","disabled"]:
-		b.add_theme_color_override("font_"+("color" if kind=="normal" else kind+"_color"),Color("fff9e8" if kind!="disabled" else "a0b2c2"))
-		b.add_theme_stylebox_override(kind,style(color if kind=="normal" else ("e8ddc6" if kind=="disabled" else "ffdb62")))
+		var ink="362015" if primary else "fff7e2"
+		var fill=color
+		if kind=="disabled":
+			ink="c5b5a6"
+			fill="e8ddc6"
+		elif kind!="normal":fill="ffdb62" if primary else "hover"
+		b.add_theme_color_override("font_"+("color" if kind=="normal" else kind+"_color"),Color(ink))
+		b.add_theme_stylebox_override(kind,style(fill))
 	if action: b.pressed.connect(action)
 	else: b.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return b
@@ -830,12 +848,11 @@ func build_ui():
 	visor.size=Vector2(1280,720)
 	ui.add_child(visor)
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	action_hud=Label.new()
 	tip=Label.new()
-	ui.add_child(action_hud)
 	ui.add_child(tip)
-	action_hud.hide()
 	tip.hide()
+	menu.theme=Theme.new()
+	menu.theme.default_font=visor.FONT
 	ui.add_child(menu)
 	menu.position=Vector2(280,120)
 	menu.size=Vector2(720,455)
@@ -843,6 +860,8 @@ func build_ui():
 	menu.hide()
 	address=LineEdit.new()
 	address.text="127.0.0.1"
+	address.placeholder_text="IP des Hosts"
+	address.add_theme_stylebox_override("normal",style("hover"))
 	menu.add_child(address)
 	address.position=Vector2(55,203)
 	address.size=Vector2(356,56)
@@ -864,13 +883,14 @@ func show_menu(which):
 		refresh()
 		return
 	menu.size=Vector2(920,510) if page!=2 else Vector2(720,455)
-	menu.position=(Vector2(1280,720)-menu.size)*0.5
-	if page==2:widget(menu,"BANDE",22,18,565,52)
+	menu.scale=Vector2.ONE*0.92
+	menu.position=(Vector2(1280,720)-menu.size*menu.scale)*0.5
+	if page==2:widget(menu,"Freunde   ·   %d/8"%players.size(),22,18,565,52,null,"fff8dc",25)
 	else:
 		widget(menu,"B   Maschinen",18,16,203,52,show_menu.bind(0),"ffcb39" if page==0 else "fff8dc")
 		widget(menu,"E   Ausrüstung",232,16,210,52,show_menu.bind(3),"ffcb39" if page==3 else "fff8dc")
 		widget(menu,"T   Talente",454,16,202,52,show_menu.bind(1),"ffcb39" if page==1 else "fff8dc")
-		widget(menu,"Zurück",775,16,124,52,show_menu.bind(-1))
+		widget(menu,"Schließen",768,16,134,52,show_menu.bind(-1))
 		if page==1:
 			upgrades=Upgrades.new()
 			menu.add_child(upgrades)
@@ -889,7 +909,7 @@ func show_menu(which):
 			widget(menu,"Verbindung trennen",55,205,610,60,leave)
 		else:
 			widget(menu,"Spiel hosten",55,105,610,60,host,"ffcb39")
-			widget(menu,"IP beitreten",427,203,238,56,join_game)
+			widget(menu,"Beitreten",427,203,238,56,join_game,"chosen")
 			widget(menu,"Der Host speichert den gemeinsamen Fortschritt.",55,300,610,54,null,"fff8dc",16)
 		if state[0]==100 and not guest:
 			widget(menu,"Neue Runde",55,370,610,54,restart)
@@ -942,8 +962,6 @@ func refresh():
 		burst(pos+Vector3.UP*4,"ffd84a",90)
 		burst(pos+Vector3.UP*3,"ff82bc",70)
 	elif state[0]<100:result=false
-	action_hud.text="Shift   "+(POWERS[tool] if tick>=game_time else "%d s"%ceil((game_time-tick)/10.0))
-	action_hud.tooltip_text="Spezialfähigkeit am Käse"
 	tip.text="Tab   /   Bande     •     Esc   /   Zurück"
 	if target(pos)>=0:tip.text="Kristallader    •    Leertaste halten    •    %d %% freigelegt"%int(state[9]*100/32)
 	if state[7]==1 and not (state[6]&2) and not at_base(pos):tip.text="Erster Kern! Im Mäusebau wartet die Spitzhacke für 12 Krümel."
@@ -955,10 +973,10 @@ func refresh():
 		var heading=["↑","↗","→","↘","↓","↙","←","↖"][posmod(roundi(atan2(to_gate.x,-to_gate.z)*4/PI),8)]
 		tip.text="Goldsprint   •   Durch Tor %d / 3 laufen   •   %s %d m   •   %d s"%[race_stage+1,heading,ceil(to_gate.length()),ceil(race_time/10.0)]
 	if page==2:tip.text="UDP 27844     /     Esc zum Schließen"
-	if page==0:tip.text="Shift + Klick kauft die maximal bezahlbare Stufe einer Maschine."
+	if page==0:tip.text="Shift halten für maximalen Ausbau"
 	if page==3:tip.text="Q   Handwerkzeug wechseln      X   Ein- und aussteigen"
 	if message_time>0:tip.text=notice
-	if state[0]>=100:tip.text="Geschafft! 100 Schichten abgebaut. Neue Runde im Bandenmenü."
+	if state[0]>=100:tip.text="Geschafft! 100 Schichten abgebaut. Neue Runde unter Tab · Freunde."
 	if not linked:tip.text="Verbinde …"
 	if page==1:
 		tip.text="Jede Schicht bringt 6 Punkte. Jeder Kristallkern bringt einen weiteren Punkt."

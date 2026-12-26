@@ -3,7 +3,7 @@ extends Control
 # Cumulative prices keep refunds exact regardless of the order of purchases.
 const SPENT=[0,4,16,40,80,150]
 const TITLES=["Stahlzähne","Fließband","Glücksbiss","Kurierdienst","Goldrausch","Schnellstart"]
-const EFFECTS=["Abbau von Hand und im Fahrzeug","Leistung aller Maschinen","Chance auf dreifachen Abbau","Tempo und Platz für Nüsse","Dauer des regelmäßigen Goldrauschs","Wartezeit für die Spezialfähigkeit"]
+const EFFECTS=["Abbau von Hand und im Fahrzeug","Maschinenleistung","Chance auf dreifachen Abbau","Tempo und Platz für Nüsse","Dauer des Goldrauschs","Wartezeit für Spezialaktionen"]
 const AMBER=Color("ffbf48")
 const ICE=Color("96e1bf")
 var game
@@ -57,21 +57,20 @@ func value(i,rank):
 		_: return "%d s"%(16-rank*2)
 
 func text_at(x,y,txt,sz,color):
-	draw_string(ThemeDB.fallback_font,Vector2(x,y),txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,color)
+	draw_string(game.visor.FONT,Vector2(x,y),txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,color)
 
 func _draw():
 	if not game:return
-	text_at(6,24,"BANDE",15,ICE)
-	text_at(86,25,"%d Talentpunkte verfügbar"%game.points(),20,AMBER)
+	text_at(17,26,"%d Talentpunkte"%game.points(),21,AMBER)
 	for i in 6:
 		var level=game.state[4][i]
 		var y=44+61*i
-		draw_rect(Rect2(0,y,884,58),Color("493126").lerp(Color("386858"),glow if flash==i else 0.0))
+		draw_rect(Rect2(0,y,884,58),Color("ffffff00").lerp(Color("386858"),glow if flash==i else 0.0))
 		icon(i,Vector2(29,y+29))
 		text_at(56,y+23,TITLES[i],18,Color.WHITE)
-		text_at(56,y+44,EFFECTS[i],13,Color("efd8bc"))
+		text_at(56,y+44,EFFECTS[i],15,Color("efd8bc"))
 		for j in 5:
-			draw_rect(Rect2(328+23*j,y+24,18,10),AMBER if j<level else Color("805f49"))
+			draw_circle(Vector2(343+20*j,y+29),6,AMBER if j<level else Color("66493c"),true,-1,true)
 		text_at(460,y+35,value(i,level),16,Color.WHITE)
 		if level<5:
 			text_at(565,y+35,"→",17,ICE)
