@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Main.gd" id="1"]
-[ext_resource type="PackedScene" path="res://Cheese.glb" id="3"]
+[ext_resource type="PackedScene" path="res://Models/Cheese.glb" id="3"]
 
 [node name="Knabberbande" type="Node3D"]
 script = ExtResource("1")

@@ -1,12 +1,12 @@
 extends Node3D
 
 const PORT = 27844
-const MACHINES = ["Klappergebiss","Reiben-Rover","Fondue-UFO","Gouda-Laser","Mondbohrer","Mahlmobil","Butterstampfer","Saugschnecke","Gabelblitz","Kernschmelzer"]
-const Terrain=preload("res://Moon.gd")
+const MACHINES = ["Klappergebiss","Reiben-Rover","Fondue-Topf","Gouda-Laser","Laibbohrer","Mahlmobil","Butterstampfer","Saugschnecke","Gabelblitz","Kernschmelzer"]
+const Terrain=preload("res://Pantry.gd")
 const BASE=Terrain.HUB
-var moon=Terrain.new()
+var pantry=Terrain.new()
 var visor=preload("res://Visor.gd").new()
-var pitch=-0.033
+var pitch=0.12
 var eyes=false
 var held_mesh
 var held_id=-1
@@ -25,6 +25,8 @@ var lucky=[]
 var factory=preload("res://Factory.gd").new()
 var caches=[]
 var tool=0
+var last_hand=0
+var preferred_kart=0
 var axes={}
 var knock=Vector3.ZERO
 var cooldown={}
@@ -42,7 +44,7 @@ var ring
 var race_label
 var action_hud
 const POWERS=["Nagerwut","Rindenspalter","Wumm!","Parmesanregen","Tiefenstoß","Sägefieber","Sternenregen","Vollgas","Quirlsturm","Saugschub","Dreifachstoß","Supernova"]
-const SKINS=["Gouda-Gigant","Cheddar-Klippe","Emmentaler","Parmesankern","Mondkäse"]
+const SKINS=["Gouda-Gigant","Cheddar-Klippe","Emmentaler","Parmesankern","Bergkäse"]
 const COLORS=["ffffff","ffad67","fff8a4","ffce97","affff9"]
 var zone=-1
 var rind=[]
@@ -61,13 +63,13 @@ func migrate(data):
 		# Earned points are reconstructed from layers and cores, so no refund counter is needed.
 		data[4]=[0,0,0,0,0,0]
 		data[5]=2
-		say("Alle Talentpunkte sind wieder verfügbar. Am Hauptdock T drücken.")
+		say("Alle Talentpunkte sind wieder verfügbar. Am Mäusebau T drücken.")
 	return data
 
 var players = {}
 var models = {}
 var bots = []
-var pos = Vector3(6,0,62)
+var pos = Vector3(8,0,137)
 var yaw = 0.0
 var angle = PI
 var clock = 0.0
@@ -93,9 +95,7 @@ var muted = false
 var path = "user://kaese.save"
 
 func model(key):
-	var node = load("res://"+key+".glb").instantiate()
-	add_child(node)
-	return node
+	return factory.asset(self,key)
 
 func audio(file,volume):
 	var a = AudioStreamPlayer.new()
@@ -109,8 +109,7 @@ func _ready():
 	for part in $Cheese.find_children("*","MeshInstance3D",true,false):
 		for i in part.mesh.get_surface_count():
 			var mat=part.get_active_material(i)
-			if mat and mat.albedo_texture:
-				mat.texture_repeat=true
+			if mat and mat.resource_name.begins_with("Curd"):
 				rind.append(mat)
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -119,15 +118,15 @@ func _ready():
 	env.ambient_light_color = Color("fff7f2")
 	env.ambient_light_energy = 0.65
 	$Camera.environment = env
-	add_child(moon)
-	moon.build(env)
+	add_child(pantry)
+	pantry.build(env)
 	$Camera.fov=65
 	$Camera.far=950
 	$Sun.shadow_enabled=true
 	$Sun.directional_shadow_max_distance=108
 	$Sun.rotation_degrees=Vector3(-32,-42,0)
-	$Sun.light_energy=1.16
-	$Sun.light_color=Color("fff3dc")
+	$Sun.light_energy=0.66
+	$Sun.light_color=Color("fff0d3")
 	for i in 5:
 		bots.append(model("Bot"+str(i)))
 	for i in 5:
@@ -136,9 +135,7 @@ func _ready():
 		factory.vehicle(frame,i)
 		frame.scale=Vector3.ONE*0.68
 		bots.append(frame)
-	ring=factory.pivot(self)
-	for j in 18:
-		factory.ball(ring,"ffbf22" if j%2 else "fffbd8",1.58*sin(TAU*j/18),1.58*cos(TAU*j/18),0,0.24)
+	ring=factory.asset(self,"Gate")
 	race_label=factory.signboard(ring,"",0,2.4,0,0.009)
 	for i in 3:caches.append(factory.cache(self,i))
 	music = audio("0",-14)
@@ -234,7 +231,7 @@ func leave():
 	get_tree().reload_current_scene.call_deferred()
 
 func radius():
-	return 25*pow(1-state[0]/100.0,1.0/3)
+	return 60*pow(1-state[0]/100.0,1.0/3)
 
 func hp(n):
 	return round((45+min(n,10)*71+n*n*3.65)*pow(1.21,n))
@@ -286,7 +283,7 @@ func buy(kind:int,i:int):
 		3:
 			state[2]-=tool_price(i)
 			state[6]|=1<<i
-			if id==1:tool=i
+			if id==1:select_loadout(i)
 			else:equip.rpc_id(id,i)
 		4:
 			state[4].fill(0)
@@ -296,9 +293,36 @@ func buy(kind:int,i:int):
 func equip(i):
 	chosen=i
 
+func select_loadout(i):
+	if i<7:
+		tool=i
+		return
+	preferred_kart=i
+	if tool>=7:toggle_ride()
+	say(TOOLS[i]+" bereit   ·   X zum Einsteigen")
+
+func toggle_ride():
+	if tool>=7:
+		tool=last_hand if state[6]&(1<<last_hand) else 0
+		return
+	if preferred_kart<7 or not state[6]&(1<<preferred_kart):
+		preferred_kart=0
+		for i in range(11,6,-1):
+			if state[6]&(1<<i):
+				preferred_kart=i
+				break
+	if not preferred_kart:
+		say("Fahrzeuge gibt es im Mäusebau")
+		return
+	last_hand=tool
+	tool=preferred_kart
+
 func cycle():
-	for j in 12:
-		tool=(tool+1)%12
+	if tool>=7:
+		toggle_ride()
+		return
+	for j in 7:
+		tool=(tool+1)%7
 		if state[6]&(1<<tool):break
 
 func say(msg):
@@ -379,7 +403,7 @@ func sync(data,pack,g,r,race):
 	if race.size()>3:
 		depleted=race[3]
 		var id=multiplayer.get_unique_id()
-		if cargo.get(id,0)>0 and race[4].get(id,0)==0:say("Erz verkauft")
+		if cargo.get(id,0)>0 and race[4].get(id,0)==0:say("Nüsse verkauft")
 		cargo=race[4]
 	state=data
 	players=pack
@@ -424,7 +448,7 @@ func power_fx(id,at,t,delay):
 		if DisplayServer.get_name()!="headless":crunch.play()
 
 func gate_pos():
-	var a=race_angles+race_stage*1.35
+	var a=race_angles+race_stage*0.96
 	return Vector3(sin(a),0,cos(a))*(radius()+6)
 
 func sprint_event():
@@ -500,7 +524,7 @@ func _process(dt):
 	ping-=dt
 	message_time-=dt
 	if chosen and state[6]&(1<<chosen):
-		tool=chosen
+		select_loadout(chosen)
 		chosen=0
 	if page in [0,1,3] and not at_base(pos):show_menu(-1)
 	for j in range(particles.size()-1,-1,-1):
@@ -508,12 +532,14 @@ func _process(dt):
 		item[1].y-=16*dt
 		item[0].position+=item[1]*dt
 		item[0].rotate_x(dt*9)
-		if clock-item[2]>0.75 or item[0].position.y<moon.ground(item[0].position):
+		if clock-item[2]>0.75 or item[0].position.y<pantry.ground(item[0].position):
 			item[0].queue_free()
 			particles.remove_at(j)
-	for rotor in get_tree().get_nodes_in_group("rotors"):rotor.rotate_y(dt*10)
-	for w in get_tree().get_nodes_in_group("tires"):
-		if w.get_parent().get_meta("rolling",true):w.rotate_x(dt*10)
+	for rotor in get_tree().get_nodes_in_group("RotorZ"):rotor.rotate_z(dt*10)
+	for rotor in get_tree().get_nodes_in_group("RotorX"):rotor.rotate_x(dt*10)
+	for jaw in get_tree().get_nodes_in_group("Jaw"):jaw.rotation.x=sin(clock*12)*0.18
+	for w in get_tree().get_nodes_in_group("Tire"):
+		if w.get_parent().get_meta("rolling",true):w.rotate_x(dt*6)
 	for i in 3:
 		var c=caches[i]
 		c.visible=state[0]<100 and not state[8]&(1<<i)
@@ -529,12 +555,12 @@ func _process(dt):
 		previous_finds=state[7]
 	ring.visible=race_time>0
 	ring.position=gate_pos()+Vector3.UP*1.71
-	ring.rotation.y=race_angles+race_stage*1.35+PI/2
+	ring.rotation.y=race_angles+race_stage*0.96+PI/2
 	ring.rotation.z=clock
 	race_label.position=Vector3(0,2.4,0).rotated(Vector3.FORWARD,clock)
 	race_label.text="Sprint   %d / 3"%(race_stage+1)
-	for dish in moon.masts:dish.rotation.y=clock*0.26
-	for i in moon.deposits.size():moon.deposits[i].visible=not (depleted & (1<<i))
+	pantry.floor_mat.set_shader_parameter("radius",radius())
+	for i in pantry.deposits.size():pantry.deposits[i].visible=not (depleted & (1<<i))
 	visor.queue_redraw()
 	var d = Vector3.ZERO
 	var biting = page<0 and not visor.chart and not visor.help and (Input.is_key_pressed(KEY_SPACE) or (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
@@ -547,13 +573,13 @@ func _process(dt):
 	knock=knock.move_toward(Vector3.ZERO,dt*62)
 	if pos.length()<0.01:pos=Vector3.BACK
 	pos.y=0
-	pos=moon.resolve(pos,1.3 if tool>=7 else 0.63)
+	pos=pantry.resolve(pos,1.3 if tool>=7 else 0.63)
 	if state[0]<100:pos=pos.normalized()*max(pos.length(),radius()+(2.2 if tool>=7 else 0.94))
 	if biting:
 		var ore=ore_near(pos)
 		if ore>=0:
-			if tick%3==0 and particles.size()<12:burst(moon.deposits[ore].position+Vector3.UP*2,"ffb131",5)
-			var to=moon.deposits[ore].position-pos
+			if tick%3==0 and particles.size()<12:burst(pantry.deposits[ore].position+Vector3.UP*2,"ffb131",5)
+			var to=pantry.deposits[ore].position-pos
 			angle=atan2(to.x,to.z)
 		elif pos.length()<radius()+5:angle=atan2(-pos.x,-pos.z)
 	while timer>=0.1:
@@ -589,12 +615,11 @@ func _process(dt):
 			var mouse=model("Mouse"+str(v[4]))
 			mouse.reparent(rig,false)
 			mouse.name="Pilot"
-			moon.pack(mouse)
+			pantry.pack(mouse)
 			limbs[id]=preload("res://MouseMotion.gd").new()
 			limbs[id].bind(mouse)
-			var glove=factory.pivot(rig,0.7,1,0.6,"Glove")
-			factory.ball(glove,"ee4144",0,0,0,0.49)
-			factory.ball(glove,"ffad35",-0.34,0,0.12,0.21)
+			var mitt=factory.asset(rig,"Glove",Vector3(0.7,1,0.6))
+			mitt.name="Glove"
 		var m=models[id]
 		var own=linked and id==multiplayer.get_unique_id()
 		var t=tool if own else v[5]
@@ -630,7 +655,7 @@ func _process(dt):
 		if v[3] and not m.get_meta("jumping",false):m.set_meta("jump_start",clock)
 		m.set_meta("jumping",v[3])
 		var jump=sin(clamp(ping/0.55,0,1)*PI) if own else sin(clamp((clock-m.get_meta("jump_start",-5.0))/0.55,0,1)*PI)
-		m.position.y=moon.ground(m.position)+jump*1.35
+		m.position.y=pantry.ground(m.position)+jump*1.35
 		m.visible=not (own and eyes and t<7)
 		pilot.position.y=(1.03 if t>=7 else 0.0)+step*(0.055 if t>=7 else 0.18)+0.03*sin(clock*4)
 		pilot.rotation.x=(0.16+sin(phase*1.8)*0.16) if active else step*0.09
@@ -657,7 +682,7 @@ func _process(dt):
 	camera_move(biting)
 
 func camera_move(active):
-	var h=moon.ground(pos)
+	var h=pantry.ground(pos)
 	var hero=pos+Vector3.UP*(h+2.0+sin(clamp(ping/0.55,0,1)*PI)*1.35)
 	var first=eyes and tool<7
 	var facing=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
@@ -672,7 +697,7 @@ func camera_move(active):
 		for j in 16:
 			var sample=focus+behind*distance*(j+1)/16
 			var flat=Vector3(sample.x,0,sample.z)
-			if (flat.length()<radius()+0.55 and sample.y<radius()*0.8) or moon.resolve(flat,0.22).distance_to(flat)>0.01 or sample.y<moon.ground(flat)+0.4:
+			if (flat.length()<radius()+0.55 and sample.y<radius()*0.8) or pantry.resolve(flat,0.22).distance_to(flat)>0.01 or sample.y<pantry.ground(flat)+0.4:
 				distance=max(0.35,distance*j/16)
 				break
 		cam.position=focus+behind*distance
@@ -680,29 +705,25 @@ func camera_move(active):
 	if held_id!=tool:
 		if held_mesh:held_mesh.queue_free()
 		held_id=tool
-		held_mesh=factory.pivot(cam)
-		factory.ball(held_mesh,"ad8067",0,0,0,0.22,0.22,0.32)
-		factory.tube(held_mesh,"ef6227",0,-0.25,0,0.23,0.19)
+		held_mesh=factory.asset(cam,"Hand")
 		if tool>0 and tool<7:
 			var gear=factory.gear(held_mesh,tool)
 			gear.position=Vector3.ZERO
 			gear.rotation=Vector3(-0.12,[0.0,1.47,1.38,-1.23,2.52,-1.21,0.6][tool],0.26)
-		else:
-			for i in 3:factory.ball(held_mesh,"edb3a5",i*0.115-0.115,0.1,-0.18,0.087)
 	held_mesh.visible=first
 	held_mesh.scale=Vector3.ONE*0.36
 	held_mesh.position=Vector3(0.52,-0.36+sin(walk_time*10)*0.018,-0.79)
 	held_mesh.rotation.x=-0.22-(0.64+sin(clock*18)*0.68 if active else 0.0)
 
 func station_near(p):
-	for i in moon.station_pos.size():
-		if p.distance_to(moon.station_pos[i])<=7.9:return i
+	for i in pantry.station_pos.size():
+		if p.distance_to(pantry.station_pos[i])<=7.9:return i
 	return -1
 
 func ore_near(p):
-	for i in moon.deposits.size():
+	for i in pantry.deposits.size():
 		if depleted&(1<<i):continue
-		var v=moon.deposits[i].position
+		var v=pantry.deposits[i].position
 		if Vector2(v.x-p.x,v.z-p.z).length()<=4.3:return i
 	return -1
 
@@ -762,6 +783,7 @@ func _unhandled_input(e):
 			if guest and linked:power.rpc_id(1)
 			elif not guest:power()
 		if e.keycode==KEY_Q and page<0:cycle()
+		if e.keycode==KEY_X and page<0:toggle_ride()
 		if e.keycode in [KEY_R,KEY_G] and page<0:
 			if guest and linked:smack.rpc_id(1,e.keycode==KEY_G)
 			elif not guest:smack(e.keycode==KEY_G)
@@ -780,8 +802,8 @@ func _unhandled_input(e):
 
 func style(color):
 	var s=StyleBoxFlat.new()
-	s.bg_color=Color("111c2afc" if color=="ffebbb" else ("ef872e" if color in ["ffcb39","ffdb62"] else ("1c2938" if color=="e8ddc6" else "283b4c")))
-	s.border_color=Color("5e7385")
+	s.bg_color=Color("2c1c18fc" if color=="ffebbb" else ("ef872e" if color in ["ffcb39","ffdb62"] else ("452e24" if color=="e8ddc6" else "533727")))
+	s.border_color=Color("946849")
 	s.border_width_bottom=1
 	s.set_corner_radius_all(3)
 	return s
@@ -828,7 +850,7 @@ func build_ui():
 
 func show_menu(which):
 	if which in [0,1,3] and not at_base(pos):
-		say("Käufe nur im Hauptdock! Folge dem gelben Pfeil.")
+		say("Käufe nur im Mäusebau! Folge dem gelben Pfeil.")
 		return
 	page=which if page!=which else -1
 	menu.visible=page>=0
@@ -874,7 +896,7 @@ func show_menu(which):
 		return
 func select_item(i):
 	if page==3 and state[6]&(1<<i):
-		tool=i
+		select_loadout(i)
 		show_menu(-1)
 	elif page==0 and Input.is_key_pressed(KEY_SHIFT):purchase(6,i)
 	else:purchase(page,i)
@@ -897,6 +919,8 @@ func restart():
 	race_time=0
 	gold=0
 	tool=0
+	last_hand=0
+	preferred_kart=0
 	chosen=0
 	save()
 	show_menu(-1)
@@ -912,7 +936,7 @@ func refresh():
 	var new_zone=min(4,int(state[0]/20))
 	if zone!=new_zone:
 		zone=new_zone
-		for mat in rind:mat.albedo_color=Color(COLORS[zone])
+		for mat in rind:mat.albedo_color=Color("ffbf27")*Color(COLORS[zone])
 	if state[0]==100 and not result:
 		result=true
 		burst(pos+Vector3.UP*4,"ffd84a",90)
@@ -922,17 +946,17 @@ func refresh():
 	action_hud.tooltip_text="Spezialfähigkeit am Käse"
 	tip.text="Tab   /   Bande     •     Esc   /   Zurück"
 	if target(pos)>=0:tip.text="Kristallader    •    Leertaste halten    •    %d %% freigelegt"%int(state[9]*100/32)
-	if state[7]==1 and not (state[6]&2) and not at_base(pos):tip.text="Erster Kern! Im Hauptdock wartet die Spitzhacke für 12 Krümel."
+	if state[7]==1 and not (state[6]&2) and not at_base(pos):tip.text="Erster Kern! Im Mäusebau wartet die Spitzhacke für 12 Krümel."
 	if state[10]>0:tip.text="Kernturbo ×1,55   •   %d s"%ceil(state[10]/10.0)
 	if gold>0:tip.text="Goldrausch   ×3    •    %d s"%ceil(gold/10.0)
-	if at_base(pos):tip.text="Hauptdock    •    E Ausrüstung    •    B Maschinen    •    T Talente"
+	if at_base(pos):tip.text="Mäusebau    •    E Ausrüstung    •    B Maschinen    •    T Talente"
 	if race_time>0 and not at_base(pos):
 		var to_gate=(gate_pos()-pos).rotated(Vector3.UP,-yaw)
 		var heading=["↑","↗","→","↘","↓","↙","←","↖"][posmod(roundi(atan2(to_gate.x,-to_gate.z)*4/PI),8)]
 		tip.text="Goldsprint   •   Durch Tor %d / 3 laufen   •   %s %d m   •   %d s"%[race_stage+1,heading,ceil(to_gate.length()),ceil(race_time/10.0)]
 	if page==2:tip.text="UDP 27844     /     Esc zum Schließen"
 	if page==0:tip.text="Shift + Klick kauft die maximal bezahlbare Stufe einer Maschine."
-	if page==3:tip.text="Kerne bleiben erhalten. Mit Q wechselst du auch unterwegs das Werkzeug."
+	if page==3:tip.text="Q   Handwerkzeug wechseln      X   Ein- und aussteigen"
 	if message_time>0:tip.text=notice
 	if state[0]>=100:tip.text="Geschafft! 100 Schichten abgebaut. Neue Runde im Bandenmenü."
 	if not linked:tip.text="Verbinde …"

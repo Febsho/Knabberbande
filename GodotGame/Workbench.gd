@@ -32,7 +32,7 @@ func setup(game,mode):
 		rows.append(b)
 	var field=ColorRect.new()
 	add_child(field)
-	field.color=Color("192b3e")
+	field.color=Color("3e2921")
 	field.position=Vector2(388,0)
 	field.size=Vector2(496,256)
 	var container=SubViewportContainer.new()
@@ -85,7 +85,7 @@ func select(idx):
 		stand.position.y=0.25
 		category.text="FAHRZEUG"
 	else:
-		var mouse=load("res://Mouse0.glb").instantiate()
+		var mouse=load("res://Models/Mouse0.glb").instantiate()
 		stand.add_child(mouse)
 		if idx:
 			var hand=g.factory.gear(mouse,idx)
@@ -109,6 +109,7 @@ func update_prices():
 		var status=""
 		if machines:status="   × "+str(s[3][j])
 		elif g.tool==j:status="   /   aktiv"
+		elif j>=7 and g.preferred_kart==j and s[6]&(1<<j):status="   /   bereit"
 		elif s[6]&(1<<j):status="   /   im Lager"
 		rows[i].text="   %02d    "%(i+1)+name_text+status
 	var k=chosen
@@ -126,3 +127,7 @@ func update_prices():
 		if not machines and s[7]<g.FIND[k]:cost_line.text+="    /    %d Kerne"%g.FIND[k]
 	buy_button.disabled=(g.tool==k if owned else not g.available(0 if machines else 3,k))
 	buy_button.text=("Aktiv" if g.tool==k else "Ausrüsten") if owned else ("Ausbauen" if machines and s[3][k] else "Kaufen")
+
+	if owned and k>=7 and g.tool!=k:
+		buy_button.disabled=g.preferred_kart==k
+		buy_button.text="Bereit   [X]" if buy_button.disabled else "Bereitstellen"

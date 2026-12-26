@@ -3,9 +3,9 @@ extends Control
 # Cumulative prices keep refunds exact regardless of the order of purchases.
 const SPENT=[0,4,16,40,80,150]
 const TITLES=["Stahlzähne","Fließband","Glücksbiss","Kurierdienst","Goldrausch","Schnellstart"]
-const EFFECTS=["Abbau von Hand und im Fahrzeug","Leistung aller Maschinen","Chance auf dreifachen Abbau","Tempo und Platz für Erz","Dauer des regelmäßigen Goldrauschs","Wartezeit für die Spezialfähigkeit"]
+const EFFECTS=["Abbau von Hand und im Fahrzeug","Leistung aller Maschinen","Chance auf dreifachen Abbau","Tempo und Platz für Nüsse","Dauer des regelmäßigen Goldrauschs","Wartezeit für die Spezialfähigkeit"]
 const AMBER=Color("ffbf48")
-const ICE=Color("84e2ed")
+const ICE=Color("96e1bf")
 var game
 var rows=[]
 var reset
@@ -66,12 +66,12 @@ func _draw():
 	for i in 6:
 		var level=game.state[4][i]
 		var y=44+61*i
-		draw_rect(Rect2(0,y,884,58),Color("1a2a3a").lerp(Color("386858"),glow if flash==i else 0.0))
+		draw_rect(Rect2(0,y,884,58),Color("493126").lerp(Color("386858"),glow if flash==i else 0.0))
 		icon(i,Vector2(29,y+29))
 		text_at(56,y+23,TITLES[i],18,Color.WHITE)
-		text_at(56,y+44,EFFECTS[i],13,Color("becee2"))
+		text_at(56,y+44,EFFECTS[i],13,Color("efd8bc"))
 		for j in 5:
-			draw_rect(Rect2(328+23*j,y+24,18,10),AMBER if j<level else Color("4a5b6d"))
+			draw_rect(Rect2(328+23*j,y+24,18,10),AMBER if j<level else Color("805f49"))
 		text_at(460,y+35,value(i,level),16,Color.WHITE)
 		if level<5:
 			text_at(565,y+35,"→",17,ICE)

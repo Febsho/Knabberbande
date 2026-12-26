@@ -9,20 +9,43 @@ func run_checks():
 	root.add_child(game)
 	game.state=game.fresh()
 	game.set_process(false)
+	var display=Node3D.new()
+	game.add_child(display)
+	for core in game.caches:assert(core.has_node("Gem"))
+	for i in 8:
+		var mouse=game.factory.asset(display,"Mouse"+str(i))
+		var motion=preload("res://MouseMotion.gd").new()
+		motion.bind(mouse)
+		assert(motion.joints.size()==10)
+		motion.pose(1.0,true,true,false,true)
+	for i in range(1,5):game.factory.hat(display,i)
+	for i in range(1,7):
+		var tool=game.factory.gear(display,i)
+		if i==4:assert(tool.find_child("RotorZ*",true,false).is_in_group("RotorZ"))
+		if i==5:assert(tool.find_child("RotorX*",true,false).is_in_group("RotorX"))
+	for i in 5:
+		var kart=game.factory.vehicle(display,i)
+		assert(kart.find_children("Tire*","MeshInstance3D",true,false).size()==4)
+		assert(kart.find_child("RotorZ*",true,false).is_in_group("RotorZ"))
+		var bot=game.factory.asset(display,"Bot"+str(i))
+		if i==0:assert(bot.find_child("Jaw*",true,false).is_in_group("Jaw"))
+	display.free()
 	game.players[1]=[game.pos,0,false,false,0,0,false]
 	game.buy(1,3)
 	assert(game.points()==4)
-	assert(game.moon.deposits.size()==30)
-	for chunk in game.moon.deposits:
+	assert(game.pantry.deposits.size()==30)
+	for chunk in game.pantry.deposits:
 		var center=Vector3(chunk.position.x,0,chunk.position.z)
-		assert(game.moon.resolve(center,1.3).distance_to(center)<0.02)
-	for dock in game.moon.station_pos:
-		assert(abs(game.moon.ground(dock))<0.01)
+		assert(game.pantry.resolve(center,1.3).distance_to(center)<0.02)
+	assert(game.radius()==60.0)
+	assert(game.pantry.find_children("Hull_Shelf*","MeshInstance3D",true,false).size()==23)
+	for dock in game.pantry.station_pos:
+		assert(abs(game.pantry.ground(dock))<0.01)
 		assert(game.station_near(dock)>=0)
 	game.tick=1
 	game.players[1][2]=true
 	for i in 7:
-		var ore=game.moon.deposits[i].position
+		var ore=game.pantry.deposits[i].position
 		game.players[1][0]=Vector3(ore.x,0,ore.z)
 		for j in 10:game.freight()
 	assert(game.cargo[1]==6 and game.depleted==63)
@@ -77,6 +100,20 @@ func run_checks():
 	for level in game.state[3]:assert(level>0)
 	for i in range(1,12):game.buy(3,i)
 	assert(game.state[6]==4095)
+	assert(game.tool==6 and game.preferred_kart==11)
+	for j in 7:
+		game.cycle()
+		assert(game.tool==j)
+	game.toggle_ride()
+	assert(game.tool==11)
+	game.toggle_ride()
+	assert(game.tool==6)
+	game.select_loadout(7)
+	assert(game.tool==6)
+	game.toggle_ride()
+	assert(game.tool==7)
+	game.cycle()
+	assert(game.tool==6)
 	game.buy(1,0)
 	var before=game.state[4].duplicate()
 	game.sync(game.snapshot(),game.players,0,0,[0,0,0])
@@ -94,5 +131,5 @@ func run_checks():
 	assert(game.state[0]==100 and game.radius()==0)
 	game.restart()
 	assert(game.state[0]==0 and game.state[7]==0)
-	print("PASS: terrain, ore, freight, workbench, base, upgrade migration, purchases, refund, gear, machines, replication, sprint, finale, restart")
+	print("PASS: model joints, vehicles, tools, terrain, ore, freight, workbench, base, upgrade migration, purchases, refund, gear, machines, replication, sprint, finale, restart")
 	quit()

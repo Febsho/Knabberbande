@@ -5,12 +5,8 @@ func bind(rig):
 	for node in rig.find_children("*","MeshInstance3D",true,false):
 		var p=node.position
 		var part=""
-		if abs(p.y-0.19)<0.02:part="foot"
-		if abs(p.y-0.82)<0.02 and abs(p.x)>0.5:part="paw"
-		if abs(p.y-2.34)<0.02:part="ear"
-		if abs(p.y-1.93)<0.02 or abs(p.y-1.99)<0.02:part="eye"
-		if abs(p.y-1.42)<0.02:part="tooth"
-		if abs(p.z+0.65)<0.02:part="scarf"
+		for prefix in ["Foot","Paw","Ear","Eye","Tooth"]:
+			if node.name.begins_with(prefix):part=prefix.to_lower()
 		if part!="":joints.append([node,p,node.scale,part])
 
 func pose(t,walk,bite,driving,holding):
@@ -21,7 +17,7 @@ func pose(t,walk,bite,driving,holding):
 		var step=sin(t)*k if walk and not driving else 0.0
 		match j[3]:
 			"foot":
-				mesh.position=p+Vector3(0,0.22*max(0,step),0.3*step)
+				mesh.position=p+Vector3(0,0.29*max(0.0,cos(t)*k) if walk and not driving else 0.0,0.42*step)
 				mesh.rotation.x=0.46*step
 			"paw":
 				mesh.position=p+Vector3(0,0.12*abs(step),-0.22*step)
@@ -36,5 +32,3 @@ func pose(t,walk,bite,driving,holding):
 				mesh.scale.y=j[2].y*clamp(abs(fmod(t,46)-2.5),0.04,1.0)
 			"tooth":
 				mesh.position.y=p.y-(0.085*abs(sin(t*1.8)) if bite else 0)
-			"scarf":
-				mesh.rotation.x=0.22*sin(t)+(-0.74 if walk else 0.0)
