@@ -67,12 +67,12 @@ func _gui_input(e):
 		queue_redraw()
 
 func _draw():
-	draw_rect(Rect2(Vector2.ZERO,size),Color("29213e"))
-	for k in 10:draw_arc(center,(240+k*202)*zoom,0,TAU,128,Color("3b3051"),1,true)
+	draw_rect(Rect2(Vector2.ZERO,size),Color("101b29"))
+	for k in 10:draw_arc(center,(240+k*202)*zoom,0,TAU,128,Color("1c3041"),1,true)
 	for e in edges:
 		var a=center+nodes[e[0]]*zoom
 		var b=center+nodes[e[1]]*zoom
-		var c=Color("645878")
+		var c=Color("466079")
 		if game.state[5][e[0]] and game.state[5][e[1]]:c=Color("ffcd49")
 		draw_line(a,b,c,max(1,3*zoom),true)
 	for j in range(1,route.size()):
@@ -87,7 +87,7 @@ func _draw():
 			draw_rect(Rect2(p-Vector2.ONE*(r+3),Vector2.ONE*(r+3)*2),Color("ffcc59"),false,2)
 		if i==selected or i==hover:draw_circle(p,r+4,Color.WHITE)
 		draw_circle(p,r,col if reachable(i) or owned else col.darkened(0.52))
-		draw_circle(p,r*0.77,Color("ffce46") if owned else Color("362745"))
+		draw_circle(p,r*0.77,Color("ffce46") if owned else Color("102133"))
 		if owned or reachable(i):draw_circle(p,r*0.37,Color("6d3d22") if owned else col)
 		if zoom>0.41 and i%100==0:
 			var label=center+nodes[i]*zoom*0.66

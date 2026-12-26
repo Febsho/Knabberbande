@@ -12,6 +12,34 @@ func run_checks():
 	game.players[1]=[game.pos,0,false,false,0,0,false]
 	game.buy(5,3)
 	assert(game.points()==4)
+	assert(game.moon.deposits.size()==30)
+	for chunk in game.moon.deposits:
+		var center=Vector3(chunk.position.x,0,chunk.position.z)
+		assert(game.moon.resolve(center,1.3).distance_to(center)<0.02)
+	for dock in game.moon.station_pos:
+		assert(abs(game.moon.ground(dock))<0.01)
+		assert(game.station_near(dock)>=0)
+	game.tick=1
+	game.players[1][2]=true
+	for i in 7:
+		var ore=game.moon.deposits[i].position
+		game.players[1][0]=Vector3(ore.x,0,ore.z)
+		for j in 10:game.freight()
+	assert(game.cargo[1]==6 and game.depleted==63)
+	game.players[1][0]=game.BASE
+	game.freight()
+	game.freight()
+	assert(game.cargo[1]==0 and game.state[2]==300)
+	game.players[1][2]=false
+	game.pos=game.BASE
+	game.show_menu(3)
+	game.bench.select(1)
+	game.bench.activate()
+	assert(game.state[6]==3)
+	game.show_menu(0)
+	for i in 10:game.bench.select(i)
+	game.show_menu(-1)
+	game.state=game.fresh()
 	game.players[1][0]=game.BASE
 	game.buy(5,3)
 	assert(game.points()==0 and game.state[5][3]==1)
@@ -46,5 +74,5 @@ func run_checks():
 	assert(game.state[0]==100 and game.radius()==0)
 	game.restart()
 	assert(game.state[0]==0 and game.state[7]==0)
-	print("PASS: base, atlas, gear, machines, replication, sprint, finale, restart")
+	print("PASS: terrain, ore, freight, workbench, base, atlas, gear, machines, replication, sprint, finale, restart")
 	quit()

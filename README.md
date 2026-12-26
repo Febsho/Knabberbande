@@ -1,8 +1,16 @@
 # Knabberbande
 
-Bis zu acht Mäuse bauen zusammen einen riesigen Käse ab. Im Bastelbau tauscht ihr Krümel gegen Werkzeuge, Fahrzeuge und Maschinen. Kristallkerne öffnen neue Möglichkeiten im Talentatlas.
+Bis zu acht Mäuse bauen zusammen einen riesigen Käse ab. Im Hauptdock tauscht ihr Krümel gegen Werkzeuge, Fahrzeuge und Maschinen. Kristallkerne öffnen neue Möglichkeiten im Talentatlas.
 
-![Bohrkart im Spiel](Galerie/Drill.png)
+![Krater 07](Galerie/Krater07/Landing.png)
+
+## Krater 07
+
+Erkundet einen 640 Meter breiten Mondkrater. An fünf Außenposten gibt es 30 Erzvorkommen. Bringt bis zu sechs Proben zum Hauptdock zurück, um euch Maschinen und Werkzeuge zu leisten.
+
+Mit **V** wechselt ihr zu Fuß die Perspektive. **M** öffnet die Karte, **H** zeigt die Steuerung und **Tab** öffnet das Koop-Menü.
+
+[Westdock](Galerie/Krater07/Mine.png) · [Karte](Galerie/Krater07/Map.png) · [Werkstatt](Galerie/Krater07/Store.png) · [Talentatlas](Galerie/Krater07/AtlasMoon.png)
 
 ## Start in Godot
 
@@ -15,7 +23,7 @@ Bis zu acht Mäuse bauen zusammen einen riesigen Käse ab. Im Bastelbau tauscht 
 ## Projektinhalte
 
 - [GodotGame](GodotGame) enthält die aktuelle Version samt GDScript, Szenen, Modellen und Audio.
-- [Galerie](Galerie) zeigt alle 17 Ansichten aus Godot, darunter [Werkzeuge](Galerie/Werkzeugdetails.png), [Maschinen](Galerie/Maschinen.png) und [Talentatlas](Galerie/Gesamtansicht.png).
+- [Galerie](Galerie) enthält die [aktuellen Bilder](Galerie/Krater07) und frühere Ansichten aus Godot, darunter [Werkzeuge](Galerie/Werkzeugdetails.png), [Maschinen](Galerie/Maschinen.png) und [Talentatlas](Galerie/Gesamtansicht.png).
 - [Audio](Audio) enthält Musik und Knabbergeräusch als WAV-Originale.
 - [Browser](Browser) enthält den früheren Prototyp. Im Verzeichnis Browser mit Node.js 22 `npm ci` und `npm start` ausführen. Die Browserversion hat einen eigenen Server und eigene Spielstände.
 - [Studio](Studio) enthält das Skript für die Modellansichten. Unter Linux erzeugt `bash Studio/render.sh` mit Godot in einer Arbeitskopie die Bilder unter `Studio/Renders`.

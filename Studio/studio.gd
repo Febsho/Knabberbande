@@ -44,7 +44,8 @@ func photo():
 		caches[i].position=pocket(i)+Vector3.UP*1.7
 		caches[i].rotation.y=atan2(caches[i].position.x,caches[i].position.z)
 	var cam=$Camera
-	cam.position=Vector3(19,22,39)
+	$Cheese.scale=Vector3.ONE*radius()/10
+	cam.position=Vector3(42,43,94)
 	cam.look_at(Vector3(0,2,4))
 	await shot("Insel")
 	cam.position=BASE+Vector3(-6,4.7,10)
@@ -52,6 +53,8 @@ func photo():
 	await shot("Bastelbau")
 	for child in get_children():
 		if child is Node3D and child!=cam and child!=$Sun:child.hide()
+	cam.environment.background_mode=Environment.BG_COLOR
+	cam.environment.fog_enabled=false
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 	cam.size=10
 	cam.rotation=Vector3.ZERO
