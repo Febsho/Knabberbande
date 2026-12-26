@@ -9,7 +9,7 @@ Kamera der Maus. Esc gibt den Mauszeiger frei. Ein Klick fängt ihn wieder ein.
 Zum Abbau die linke Maustaste oder die Leertaste halten.
 
 Im Krater liegen fünf Außenposten. An den gelben Erzvorkommen nimmt jede
-Maus bis zu sechs Proben auf. Jedes Vorkommen kann einmal pro dreiminütigem
+Maus anfangs bis zu sechs Proben auf. Jedes Vorkommen kann einmal pro dreiminütigem
 Zyklus geplündert werden. E auf dem Außenposten lässt euch zum Hauptdock
 zurückkehren. Dort wird jede Probe automatisch für 50 Krümel mal Schichtfaktor
 verkauft. Unverkaufte Proben sind nur für die aktuelle Sitzung gültig.
@@ -26,12 +26,19 @@ ERSTE RUNDE
 3. B öffnet die Werkstatt. Für 25 Krümel fängt das Klappergebiss an, selbst
    zu knabbern. Shift + Klick kauft so viele Stufen wie möglich. Eine Maschine
    pro Typ ist sichtbar, jede weitere Stufe erhöht die Leistung.
-4. T öffnet den Talentatlas am Hauptdock. Ihr beginnt mit vier Punkten.
-   Pro Schicht erhaltet ihr sechs weitere. Ziehen verschiebt die Karte,
-   das Mausrad zoomt. Ein Ziel anklicken und den grünen Pfad bestätigen.
-   Goldene Quadrate markieren 36 Spezialtalente. Der Host kann die gemeinsamen
-   Punkte kostenlos zurücksetzen. Die 1.200 Knoten sind auf 12 Zweige verteilt,
-   mit wiederkehrenden Boni. Für eine Runde müsst ihr euch spezialisieren.
+4. T öffnet die sechs Talente am Hauptdock. Wählt direkt eine Stufe aus.
+   Ihr startet mit vier Talentpunkten (TP). Jede Schicht bringt sechs TP,
+   jeder Kristallkern einen weiteren. Die fünf Stufen pro Talent kosten
+   4, 12, 24, 40 und 70 TP. Ein Kauf gilt für alle. Der Host kann am Dock
+   kostenlos alle Punkte neu verteilen.
+
+   Stahlzähne    +40 Prozentpunkte Abbau von Hand und im Fahrzeug
+   Fließband     +80 Prozentpunkte Maschinenleistung
+   Glücksbiss    +10 Prozentpunkte Chance auf dreifachen aktiven Abbau
+   Kurierdienst  +12 Prozentpunkte Tempo und ein zusätzlicher Erzplatz
+   Goldrausch    +3 Sekunden beim regelmäßigen Goldrausch
+   Schnellstart  2 Sekunden kürzere Abklingzeit der Spezialfähigkeit
+
 5. Ab Schicht 3, zwei Kernen und ausreichenden Krümeln gibt es das Bohrkart.
    Mit Q wechselt ihr außerhalb der Basis durch gekaufte Ausrüstung, auch
    zwischen Fahren und Laufen. Zum Abbauen in Reichweite Leertaste halten.
@@ -60,12 +67,13 @@ Nur für vertraute Gruppen. Der Host speichert unter user://kaese.save.
 Gäste behalten ihren Solostand. Die Maschinen arbeiten bei laufendem Spiel.
 Beim ersten Laden eines Spielstands der Vorversion bleiben Schichten,
 Krümel und alte Maschinen erhalten. Talentpunkte werden neu vergeben.
-Vor dem Wechsel bei Bedarf eine Kopie des alten Spielstands anlegen.
+Beim Wechsel vom Talentatlas legt das Spiel eine Sicherung unter
+user://kaese.save.atlas an. Alle verdienten Punkte stehen neu zur Verfügung.
 
 PROJEKT
 Main.tscn und Main.gd steuern Welt, Spielregeln, Menüs und ENet.
 Moon.gd erzeugt Gelände und Stationen. Factory.gd erzeugt Fahrzeuge, Ausrüstung, Hüte und Kerne in Godot.
-MouseMotion.gd animiert Gliedmaßen und Gesicht. Atlas.gd zeichnet die Karte.
+MouseMotion.gd animiert Gliedmaßen und Gesicht. Upgrades.gd zeichnet das Talentmenü.
 Die Modelle und Audiodateien liegen lokal bei. Keine Node.js-Abhängigkeit.
 Für einen Test nach dem Import im Projektordner ausführen
 godot --headless --script res://Tests.gd

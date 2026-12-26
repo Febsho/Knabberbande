@@ -45,12 +45,14 @@ func _draw():
 	var mid=Vector2(640,360)
 	draw_circle(mid,3,INK)
 	draw_circle(mid,1.9,PAPER)
+	if g.crit_until>g.clock:
+		label(mid+Vector2(18,-12),"×3",20,AMBER)
 	var id=g.multiplayer.get_unique_id()
 	var load_count=g.cargo.get(id,0)
 	plate(26,626,246,66)
 	label(Vector2(42,653),g.TOOLS[g.tool].to_upper()+"   [Q]",18)
 	label(Vector2(42,678),g.action_hud.text,14,AMBER)
-	if load_count>0:label(Vector2(36,613),"FRACHT   %d / 6"%load_count,16,ICE)
+	if load_count>0:label(Vector2(36,613),"FRACHT   %d / %d"%[load_count,g.cargo_limit()],16,ICE)
 	var offset=(g.BASE-g.pos).rotated(Vector3.UP,-g.yaw)
 	var dist=offset.length()
 	var a=atan2(offset.x,-offset.z)
@@ -64,7 +66,7 @@ func _draw():
 		text="[LMT]  Käse abbauen"
 		if g.target(g.pos)>=0:text="[LMT]  Kristallader    %d %%"%int(s[9]*100/32)
 	elif g.at_base(g.pos):text="[E]  Ausrüstung      [B]  Maschinen      [T]  Talente"
-	elif g.ore_near(g.pos)>=0:text="[LMT]  Erz bergen" if load_count<6 else "Fracht voll   /   Zur Basis"
+	elif g.ore_near(g.pos)>=0:text="[LMT]  Erz bergen" if load_count<g.cargo_limit() else "Fracht voll   /   Zur Basis"
 	elif g.station_near(g.pos)>0:text="[E]  Rückflug zum Hauptdock"
 	elif g.pos.length()>315:text="Kraterrand"
 	elif g.clock<14:text="WASD   Laufen       V   Perspektive       M   Karte"
@@ -113,7 +115,7 @@ func help_view():
 	label(Vector2(680,212),"Schürfe am Laib in der Kratermitte.",17)
 	label(Vector2(680,242),"Kristalladern geben Talentpunkte.",17)
 	label(Vector2(680,306),"AUSSENPOSTEN",18,ICE)
-	label(Vector2(680,343),"Sammle bis zu sechs Erzproben.",17)
+	label(Vector2(680,343),"Sammle Erzproben für die Bande.",17)
 	label(Vector2(680,373),"E am Außenposten bringt dich zur Basis.",17)
 	label(Vector2(680,437),"HAUPTDOCK",18,ICE)
 	label(Vector2(680,474),"Hier wird deine Fracht verkauft.",17)

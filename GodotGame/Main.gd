@@ -18,8 +18,10 @@ const TOOLS=["Zähne","Spitzhacke","Plüschhammer","Käsereibe","Wirbelbohrer","
 const LEVEL=[0,0,1,3,6,10,16,2,12,25,45,70]
 const FIND=[0,0,1,2,4,7,10,2,8,15,24,36]
 const POWER=[1.0,1.35,1.55,1.78,2.1,2.5,3.0,1.8,2.65,3.5,4.4,5.5]
-const Atlas=preload("res://Atlas.gd")
-var atlas=Atlas.new()
+const Upgrades=preload("res://Upgrades.gd")
+var upgrades
+var crit_until=0.0
+var lucky=[]
 var factory=preload("res://Factory.gd").new()
 var caches=[]
 var tool=0
@@ -28,8 +30,6 @@ var knock=Vector3.ZERO
 var cooldown={}
 var gesture={}
 var message_time=0.0
-var description
-var unlock
 var state=fresh()
 var limbs={}
 var rank_by_id={}
@@ -49,14 +49,20 @@ var rind=[]
 var game_time=0
 var result=false
 var particles=[]
-var cached_tree=-1
 var chosen=0
 var previous_finds=-1
 
 func fresh():
-	var tree=PackedByteArray()
-	tree.resize(1200)
-	return [0,45.0,0.0,[0,0,0,0,0,0,0,0,0,0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],tree,1,0,0,0,0]
+	# Slots 4 and 5 store the upgrade levels and save format version.
+	return [0,45.0,0.0,[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0],2,1,0,0,0,0]
+
+func migrate(data):
+	if data[5] is PackedByteArray:
+		# Earned points are reconstructed from layers and cores, so no refund counter is needed.
+		data[4]=[0,0,0,0,0,0]
+		data[5]=2
+		say("Alle Talentpunkte sind wieder verfügbar. Am Hauptdock T drücken.")
+	return data
 
 var players = {}
 var models = {}
@@ -135,7 +141,6 @@ func _ready():
 		factory.ball(ring,"ffbf22" if j%2 else "fffbd8",1.58*sin(TAU*j/18),1.58*cos(TAU*j/18),0,0.24)
 	race_label=factory.signboard(ring,"",0,2.4,0,0.009)
 	for i in 3:caches.append(factory.cache(self,i))
-	atlas.game=self
 	music = audio("0",-14)
 	music.stream.loop = true
 	if DisplayServer.get_name()!="headless": music.play()
@@ -149,7 +154,11 @@ func _ready():
 	if FileAccess.file_exists(path):
 		var data = FileAccess.open(path,FileAccess.READ).get_var()
 		if data is Array:
-			if data.size()==11:state=data
+			if data.size()==11:
+				if data[5] is PackedByteArray and not FileAccess.file_exists(path+".atlas"):
+					var backup=FileAccess.open(path+".atlas",FileAccess.WRITE)
+					if backup:backup.store_var(data)
+				state=migrate(data)
 			elif data.size()==5:
 				state[0]=data[0]
 				state[1]=data[1]
@@ -240,7 +249,15 @@ func tool_price(i):
 	return ceil((12+33*(i-1))*pow(1.21,LEVEL[i]))
 
 func points():
-	return 4+state[0]*6+state[7]-state[5].count(1)
+	var total=4+state[0]*6+state[7]
+	for level in state[4]:total-=Upgrades.SPENT[level]
+	return total
+
+func cargo_limit():
+	return 6+state[4][3]
+
+func layer_power():
+	return pow(1.21,state[0])*(1.0+0.00014*state[0]*state[0])
 
 func at_base(where):
 	return where.distance_to(BASE)<=7.9
@@ -248,10 +265,9 @@ func at_base(where):
 func available(kind,i):
 	match kind:
 		0,6:return i>=0 and i<10 and state[0]>=machine_level(i) and state[2]>=price(i)
-		1:return i>=0 and i<1200 and points()>0 and not state[5][i] and atlas.reachable(i)
+		1:return i>=0 and i<6 and state[4][i]<5 and points()>=Upgrades.cost(state[4][i])
 		3:return i>0 and i<12 and not state[6]&(1<<i) and state[0]>=LEVEL[i] and state[7]>=FIND[i] and state[2]>=tool_price(i)
-		4:return state[5].count(1)>0
-		5:return i>=0 and i<1200 and not state[5][i] and atlas.path_to(i).size()<=points()
+		4:return state[4].count(0)<6
 	return false
 
 @rpc("any_peer","reliable")
@@ -265,19 +281,15 @@ func buy(kind:int,i:int):
 				state[2]-=price(i)
 				state[3][i]+=1
 				if kind==0:break
-		1,5:
-			for node in (atlas.path_to(i) if kind==5 else [i]):
-				state[5][node]=1
-				var branch=int(node/100)
-				state[4][branch]+=0.18 if node%10 in [3,6,9] else 0.1
+		1:
+			state[4][i]+=1
 		3:
 			state[2]-=tool_price(i)
 			state[6]|=1<<i
 			if id==1:tool=i
 			else:equip.rpc_id(id,i)
 		4:
-			state[5].fill(0)
-			state[4].fill(0.0)
+			state[4].fill(0)
 	save()
 
 @rpc("authority","reliable")
@@ -362,15 +374,13 @@ func sync(data,pack,g,r,race):
 	race_time=race[0]
 	race_stage=race[1]
 	race_angles=race[2]
+	if race.size()>5 and multiplayer.get_unique_id() in race[5]:
+		crit_until=clock+0.34
 	if race.size()>3:
 		depleted=race[3]
 		var id=multiplayer.get_unique_id()
 		if cargo.get(id,0)>0 and race[4].get(id,0)==0:say("Erz verkauft")
 		cargo=race[4]
-	var flags=PackedByteArray()
-	flags.resize(1200)
-	for i in 1200:flags[i]=(data[5][i>>3]>>(i&7))&1
-	data[5]=flags
 	state=data
 	players=pack
 	gold=g
@@ -378,16 +388,7 @@ func sync(data,pack,g,r,race):
 	if not state[6]&(1<<tool):tool=0
 
 func snapshot():
-	var data=state.duplicate()
-	var bits=PackedByteArray()
-	bits.resize(150)
-	for i in 1200:
-		if state[5][i]:bits[i>>3]|=1<<(i&7)
-	data[5]=bits
-	return data
-
-func specialty(i):
-	return int(state[5][100*i+33])+int(state[5][100*i+63])+int(state[5][100*i+93])
+	return state.duplicate(true)
 
 @rpc("any_peer","reliable")
 func power():
@@ -398,18 +399,18 @@ func power():
 	var u=players[id]
 	if u[0].length()>radius()+(4.2 if u[5]>=7 else 3.0):return
 	var t=u[5]
-	var delay=160-10*specialty(9)
+	var delay=160-20*state[4][5]
 	action_times[id]=tick+delay
-	var damage=pow(1.21,state[0])*POWER[t]*(1+state[4][0]*0.15)*(1+state[4][2]*0.1)
+	var damage=layer_power()*POWER[t]*(1+state[4][0]*0.4)
 	if t in [1,2,4,7,10]:
-		state[1]=max(0.0,state[1]-damage*(3+specialty(2)))
+		state[1]=max(0.0,state[1]-damage*3)
 		state[2]+=damage*3
 		state[9]=min(31,state[9]+10)
 	elif t in [3,6,9,11]:
-		state[2]+=damage*(6+specialty(6))
-		gold=max(gold,24+specialty(7)*6)
+		state[2]+=damage*6
+		gold=max(gold,24+state[4][4]*6)
 	else:
-		charge[id]=tick+45+specialty(0)*5
+		charge[id]=tick+45
 	power_fx(id,u[0],t,delay)
 	if online:power_fx.rpc(id,u[0],t,delay)
 
@@ -446,42 +447,44 @@ func sprint_event():
 				break
 
 func simulate():
+	lucky.clear()
 	var n = state[0]
 	if n>=100:
 		speed=0
 		return
 	var p = state[4]
-	if tick%750==600: gold=100+p[7]*20
+	if tick%750==600:gold=max(gold,100+p[4]*30)
 	gold=max(0,gold-1)
-	var k = pow(1.21,n)*(1+p[8]*0.06)
+	var k=layer_power()
 	var auto_power = 0.0
 	for i in 10: auto_power+=state[3][i]*(1+(i%5)*0.25)*(1 if i<5 else 0.72)
-	speed=k*auto_power*0.019*(1+p[3]*0.15)*(1+p[4]*0.15)*(1+p[5]*0.1)
+	speed=k*auto_power*0.012*(1+p[1]*0.8)
 	state[10]=max(0,state[10]-1)
-	speed*=1+specialty(3)*0.07+specialty(4)*0.06*(1 if gold else 0)+specialty(5)*0.02*min(5,players.size())
 	for id in players:
 		var u=players[id]
 		var t=u[5]
 		if u[2] and u[0].length()<=radius()+(4.2 if t>=7 else 3.0):
 			var spot=target(u[0])
-			var power=POWER[t]*(1+p[11]*0.16 if t>=7 else 1.0)
+			var power=POWER[t]
 			if charge.get(id,0)>tick:power*=2.0
-			if t>=7 and u[6]:power*=1+specialty(11)*0.2
 			if spot!=-1:
-				power*=1.6+p[10]*0.18
+				power*=1.6
 				state[9]+=1
 				if state[9]>=32:
 					state[9]=0
 					state[8]|=1<<spot
 					state[7]+=1
 					state[2]+=k*15
-					state[10]=140+specialty(10)*30
-			speed+=power*k*(1+p[0]*0.15)*(1+p[2]*0.1)*(3+specialty(1) if randf()<p[1]*0.05 else 1)
-	speed*=1+specialty(8)*0.025*min(players.size(),4)
-	speed*=(3 if gold>0 else 1)*(1.55 if state[10]>0 else 1)/(1+0.695*(players.size()-1))
+					state[10]=140
+			if randf()<p[2]*0.10:
+				power*=3
+				lucky.append(id)
+				if id==1:crit_until=clock+0.34
+			speed+=power*k*(1+p[0]*0.4)
+	speed*=(3 if gold>0 else 1)*(1.55 if state[10]>0 else 1)/(1+0.62*(players.size()-1))
 	
 	var damage = min(state[1],speed/10)
-	state[2]+=damage*(1+p[6]*0.1)
+	state[2]+=damage
 	state[1]-=damage
 	if state[1]<=0:
 		state[0]+=1
@@ -538,7 +541,7 @@ func _process(dt):
 	if page<0 and not visor.chart and not visor.help:
 		d=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized().rotated(Vector3.UP,yaw)
 		walk_time+=dt*min(1.0,d.length())
-		pos+=d*min(dt,0.12)*(24 if tool>=7 else 10)*(1+state[4][9]*0.06)
+		pos+=d*min(dt,0.12)*(24 if tool>=7 else 10)*(1+state[4][3]*0.12)
 		if d.length()>0: angle=atan2(d.x,d.z)
 	pos+=knock*dt
 	knock=knock.move_toward(Vector3.ZERO,dt*62)
@@ -563,7 +566,7 @@ func _process(dt):
 			sprint_event()
 			freight()
 			simulate()
-			if online: sync.rpc(snapshot(),players,gold,speed,[race_time,race_stage,race_angles,depleted,cargo])
+			if online: sync.rpc(snapshot(),players,gold,speed,[race_time,race_stage,race_angles,depleted,cargo,lucky])
 		if biting and pos.length()<=radius()+(4.2 if tool>=7 else 3) and tick%3==0 and state[0]<100:
 			burst(pos.normalized()*radius()+Vector3.UP*1.35,"ffbb31",4)
 			crunch.pitch_scale=randf_range(0.9,1.2)
@@ -715,7 +718,7 @@ func freight():
 			cargo[id]=0
 			if id==1:say("%d Proben verkauft"%load_count)
 			save()
-		if not u[2] or load_count>=6:continue
+		if not u[2] or load_count>=cargo_limit():continue
 		var i=ore_near(u[0])
 		if i<0:continue
 		ore_timer[i]=ore_timer.get(i,0)+POWER[u[5]]
@@ -812,10 +815,6 @@ func build_ui():
 	action_hud.hide()
 	tip.hide()
 	ui.add_child(menu)
-	menu.add_child(atlas)
-	atlas.position=Vector2(18,76)
-	atlas.size=Vector2(888,550)
-	atlas.hide()
 	menu.position=Vector2(280,120)
 	menu.size=Vector2(720,455)
 	menu.add_theme_stylebox_override("panel",style("ffebbb"))
@@ -836,31 +835,26 @@ func show_menu(which):
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page>=0 else Input.MOUSE_MODE_CAPTURED
 	address.visible=page==2 and not online
 	for child in menu.get_children():
-		if child!=address and child!=atlas: child.queue_free()
+		if child!=address: child.queue_free()
 	bench=null
+	upgrades=null
 	if page<0:
 		refresh()
 		return
-	menu.size=Vector2(1200,644) if page==1 else (Vector2(920,510) if page!=2 else Vector2(720,455))
+	menu.size=Vector2(920,510) if page!=2 else Vector2(720,455)
 	menu.position=(Vector2(1280,720)-menu.size)*0.5
-	atlas.visible=page==1
-	if page==1:
-		atlas.last_key=Vector2(-1,-1)
-		widget(menu,"Talentatlas    /    1.200 Knoten          Ziehen zum Verschieben   •   Mausrad zum Zoomen",18,12,1010,51)
-		widget(menu,"Zurück",1040,12,142,51,show_menu.bind(-1))
-		description=widget(menu,"",920,76,260,280,null,"fff8dc",17)
-		unlock=widget(menu,"Lernen",920,370,260,54,func():purchase(5,atlas.selected),"ffcb39")
-		widget(menu,"Zur Mitte",920,437,260,51,reset_view)
-		widget(menu,"Gesamtansicht",920,501,260,51,overview)
-		widget(menu,"Neu verteilen",920,565,260,51,refund)
-		refresh()
-		return
 	if page==2:widget(menu,"BANDE",22,18,565,52)
 	else:
 		widget(menu,"B   Maschinen",18,16,203,52,show_menu.bind(0),"ffcb39" if page==0 else "fff8dc")
 		widget(menu,"E   Ausrüstung",232,16,210,52,show_menu.bind(3),"ffcb39" if page==3 else "fff8dc")
-		widget(menu,"T   Talente",454,16,202,52,show_menu.bind(1))
+		widget(menu,"T   Talente",454,16,202,52,show_menu.bind(1),"ffcb39" if page==1 else "fff8dc")
 		widget(menu,"Zurück",775,16,124,52,show_menu.bind(-1))
+		if page==1:
+			upgrades=Upgrades.new()
+			menu.add_child(upgrades)
+			upgrades.setup(self)
+			refresh()
+			return
 		bench=preload("res://Workbench.gd").new()
 		menu.add_child(bench)
 		bench.setup(self,page)
@@ -887,22 +881,13 @@ func select_item(i):
 
 func refund():
 	if guest:
-		say("Nur der Host kann den Baum zurücksetzen.")
+		say("Nur der Host kann die Talente zurücksetzen.")
 		return
 	var prompt=ConfirmationDialog.new()
 	prompt.dialog_text="Alle Talente der Bande zurücksetzen und Punkte erstatten?"
 	menu.add_child(prompt)
 	prompt.confirmed.connect(func():purchase(4,0))
 	prompt.popup_centered()
-
-func reset_view():
-	atlas.center=atlas.size*0.5
-	atlas.zoom=0.76
-	atlas.queue_redraw()
-
-func overview():
-	reset_view()
-	atlas.zoom=0.12
 
 func restart():
 	state=fresh()
@@ -951,19 +936,8 @@ func refresh():
 	if message_time>0:tip.text=notice
 	if state[0]>=100:tip.text="Geschafft! 100 Schichten abgebaut. Neue Runde im Bandenmenü."
 	if not linked:tip.text="Verbinde …"
-	if page==1:tip.text="Goldene Quadrate markieren Spezialtalente. Grün zeigt den günstigsten Pfad."
-	visor.queue_redraw()
 	if page==1:
-		atlas.update_path()
-		var j=atlas.selected
-		var b=int(j/100)
-		var factor=1.8 if j%10 in [3,6,9] else 1.0
-		description.text="%d TP verfügbar\n\n%s   •   %d\n%s\n\n+%.2f %s\n%s\n\n%s"%[points(),Atlas.NAMES[b],int(j%100/10)+1,Atlas.NICK[j%10],Atlas.SCALE[b]*factor,"s" if b==7 else "%",Atlas.BONUS[b],"Gelernt" if state[5][j] else ("1 TP" if atlas.reachable(j) else "Pfad: %d TP"%atlas.route.size())]
-		if j%100 in [33,63,93]:
-			description.text+="\n★ "+["Wut +0,5 s","Kritfaktor +1","Stoß +1 Schlag","Automatik +7 %","Goldauto +6 %","Auto +2 % je Maus","Beute +1 Schlag","Goldskill +0,6 s","Team +2,5 % je Maus","Ladezeit −1 s","Turbo +3 s","Fahrt +20 %"][b]
-		unlock.text="Pfad lernen   •   %d TP"%atlas.route.size() if atlas.route.size()>1 else "Lernen"
-		unlock.disabled=atlas.route.is_empty() or atlas.route.size()>points()
-		if cached_tree!=points():
-			cached_tree=points()
-			atlas.queue_redraw()
+		tip.text="Jede Schicht bringt 6 Punkte. Jeder Kristallkern bringt einen weiteren Punkt."
+		upgrades.update_rows()
+	visor.queue_redraw()
 	if bench:bench.update_prices()

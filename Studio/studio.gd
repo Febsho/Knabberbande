@@ -23,20 +23,10 @@ func photo():
 	state[0]=42
 	state[1]=hp(42)*0.84
 	state[7]=74
-	for i in [3,33,133,203,343,407,515,605,733,809,915,1033,1133]:buy(5,i)
+	for i in [0,0,0,1,1,2,2,3,3,3,4,5,5,5]:buy(1,i)
 	show_menu(1)
-	atlas.selected=63
-	atlas.zoom=0.51
-	atlas.center=Vector2(445,366)
 	refresh()
-	await shot("Talentatlas")
-	overview()
-	await shot("Gesamtansicht")
-	atlas.zoom=1.03
-	atlas.center=Vector2(444,1155)
-	refresh()
-	atlas.queue_redraw()
-	await shot("Talentdetails")
+	await shot("Talente")
 	ui.hide()
 	ring.hide()
 	for b in bots:b.hide()
