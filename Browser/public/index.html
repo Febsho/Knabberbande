@@ -1,0 +1,30 @@
+<!doctype html><html lang="de"><meta charset=utf-8><title>Knabberbande</title>
+<style>
+@import url('font.css');
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font:18px Fredoka,system-ui;color:#392639;user-select:none}canvas{display:block}
+button,.box,kbd{background:#fffae7;border:3px solid #392639;border-radius:19px;box-shadow:0 4px #392639;color:inherit;font:inherit;padding:10px 16px}
+button{cursor:pointer;transition:transform .12s}button:hover{transform:translateY(-3px);background:#ffdf72}button:active{transform:translateY(3px)}
+#hud{position:absolute;inset:0;pointer-events:none}button,dialog,input{pointer-events:auto}
+#money,#team,#goal,footer,#tips,#bonus,#sound{position:absolute}
+#money{left:2%;top:24px;display:flex;align-items:center;gap:12px;font-size:26px}
+small{display:block;font-size:14px;color:#846049}
+#team{right:2%;top:24px}#sound{right:2%;top:90px}
+#goal{top:22px;left:50%;transform:translateX(-50%);width:min(40%,460px)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.track{margin:7px 0 2px;height:20px;border:3px solid;border-radius:14px;overflow:hidden;background:#584252}
+#bar{height:100%;background:repeating-linear-gradient(115deg,#ffd441 0 15px,#ffbb31 15px 28px);box-shadow:inset 0 4px #fff5}
+footer,#tips,#bonus{left:50%;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:14px;bottom:55px}
+footer button{padding:14px 19px}#eat,.yellow{background:#ffd13d}#eat{font-size:22px;padding:17px 26px;touch-action:none}#tips,#bonus{bottom:11px;color:white;background:#33233bba;padding:5px 15px;border-radius:20px;font-size:14px}#bonus{bottom:auto;top:123px;background:#49263f;color:#ffd444;font-size:18px}
+kbd{font-size:14px;padding:2px 6px;border-radius:7px;box-shadow:none;border-width:2px;margin-right:6px}
+dialog{color:inherit;background:#fff2cd;border:4px solid;border-radius:25px;box-shadow:0 7px;padding:22px;width:620px;max-height:85vh}
+dialog::backdrop{background:#20163366}h2{margin:0}#list{margin-top:20px;display:grid;gap:13px;padding-bottom:8px}#list button{text-align:left}#list button:disabled{opacity:.57;cursor:default}input{font:inherit;padding:10px;width:145px;border-radius:12px;border:2px solid;text-transform:uppercase}
+@media(max-width:900px){#hud{width:133%;height:133%;transform-origin:0 0;transform:scale(.75)}}
+</style>
+<body><div id=hud>
+<div class=box id=money><svg width="48" height="44" viewBox="0 0 50 44" stroke="#502936" stroke-width="3" stroke-linejoin="round"><path fill="#ffb420" d="M3 19 34 3Q47 6 47 17V37L3 41Z"/><path fill="#ffe45e" d="M3 19 34 3Q47 6 47 17Z"/><g fill="#e5801f" stroke="none"><circle cx="13" cy="31" r="4"/><circle cx="32" cy="25" r="5"/><circle cx="38" cy="34" r="2"/><ellipse cx="32" cy="12" rx="5" ry="2"/></g></svg><div><span id=cash>0</span><small id=rate>Krümel</small></div></div>
+<div class=box id=goal><div class=row><span id=title>Gouda-Gigant</span><span id=layer>1 / 100</span></div><div class=track><div id=bar></div></div><div class=row><small id=left>Verbinde …</small><small id=pct></small></div></div>
+<button id=team>🐭 Bande</button><button id=sound>♫ An</button><div id=bonus></div>
+<footer><button id=skills><kbd>T</kbd>Talente <span id=points></span></button><button id=eat>Knabbern!</button><button id=shop><kbd>B</kbd>Werkstatt</button></footer>
+<div id=tips>WASD laufen　•　Maus ziehen zum Drehen　•　Leertaste halten zum Knabbern　•　F piepsen</div></div>
+<dialog id=panel><div class=row><h2 id=heading></h2><button id=close>✕</button></div><div id=list></div></dialog>
+<script type=module src="game.mjs"></script>
