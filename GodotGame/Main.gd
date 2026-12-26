@@ -1,985 +1,1176 @@
 extends Node3D
+# Session, shared rules and networking. The host owns money, cheese, loot and the cat.
+# Guests own only their own mouse and ask the host for everything else.
+const PORT=27844
+const World=preload("res://Pantry.gd")
+const HOPPER=World.HOPPER
+const TRAP=World.TRAP
+const SPAWN=Vector3(0,.2,57)
+# name, bite radius, seconds per bite, price
+const TOOLS=[
+	["Zähne",1.2,.34,0],["Spitzhacke",1.5,.36,60],["Plüschhammer",1.85,.52,280],["Käsereibe",1.6,.26,1100],
+	["Wirbelbohrer",1.85,.2,4200],["Kreissäge",2.2,.18,15000],["Sternengabel",2.7,.2,52000],
+	["Bohrkart",2.9,.22,9000],["Butterquirl",3.3,.22,30000],["Krümelsauger",3.7,.21,85000],["Dreizack-Trike",4.2,.2,220000],["Plasmamobil",4.8,.18,600000]]
+const TOOL_INFO=["Immer dabei und kostenlos.","Der Klassiker. Beißt spürbar tiefer.","Langsam, aber mit ordentlich Wumms.","Raspelt in rasendem Tempo.","Bohrt Tunnel wie Butter.","Sägt ganze Scheiben ab.","Sternenkraft für Feinschmecker.","Dein erstes Fahrzeug. Tunnel auf Knopfdruck.","Vier Schläger, null Bremsen.","Schlürft Käse im Vorbeifahren.","Drei Bohrer sind besser als einer.","Der Käse hat keine Chance."]
+# name, effect, base price, price growth
+const UPS=[
+	["Großer Rucksack","Mehr Platz für Krümel",45,3.6],["Flinke Pfoten","Schneller laufen",90,3.4],["Beißkraft","Größere Bissen für alle",130,3.7],
+	["Glücksbiss","Chance auf dreifache Krümel",160,3.6],["Kletterkrallen","Mehr Ausdauer beim Klettern",80,3.2],["Spürnase","Weiter schnüffeln, Katze früher hören",110,3.2]]
+# name, bite radius, seconds, price, machine level caps at MAX_BOTS
+const BOTS=[["Klappergebiss",1.0,2.8,320],["Reiben-Rover",1.3,2.6,2400],["Fondue-Topf",1.6,2.4,11000],["Gouda-Laser",1.9,2.0,42000],["Laibbohrer",2.4,1.8,150000]]
+const MAX_BOTS=5
+const QUOTA=.3
+const HATS=["Kein Hut","Bauhelm","Kochmütze","Zylinder","Krone","Propellerkappe","Wikingerhelm","Partyhut","Pylon","Spiegelei","Zauberhut","Käseecke","Kopfente"]
+const HAT_PRICE=[0,3,5,9,30,8,12,4,4,6,14,7,18]
+const FURS=["Zimt","Nebel","Karamell","Vanille","Haselnuss","Schiefer","Toffee","Mandel"]
+const PIEPS=["PIEP!","Quiek?!","Meins!","Käääse!","HILFE!","Hehehe","Hierher!","Autsch!"]
 
-const PORT = 27844
-const MACHINES = ["Klappergebiss","Reiben-Rover","Fondue-Topf","Gouda-Laser","Laibbohrer","Mahlmobil","Butterstampfer","Saugschnecke","Gabelblitz","Kernschmelzer"]
-const Terrain=preload("res://Pantry.gd")
-const BASE=Terrain.HUB
-var pantry=Terrain.new()
-var visor=preload("res://Visor.gd").new()
-var pitch=0.12
-var eyes=false
-var held_mesh
-var held_id=-1
-var cargo={}
-var depleted=0
-var ore_timer={}
-var walk_time=0.0
-const TOOLS=["Zähne","Spitzhacke","Plüschhammer","Käsereibe","Wirbelbohrer","Kreissäge","Sternengabel","Bohrkart","Butterquirl","Krümelsauger","Dreizack-Trike","Plasmamobil"]
-const LEVEL=[0,0,1,3,6,10,16,2,12,25,45,70]
-const FIND=[0,0,1,2,4,7,10,2,8,15,24,36]
-const POWER=[1.0,1.35,1.55,1.78,2.1,2.5,3.0,1.8,2.65,3.5,4.4,5.5]
-const Upgrades=preload("res://Upgrades.gd")
-var upgrades
-var crit_until=0.0
-var lucky=[]
 var factory=preload("res://Factory.gd").new()
-var caches=[]
+var pantry=World.new()
+var cheese=preload("res://Cheese.gd").new()
+var loot=preload("res://Loot.gd").new()
+var cat=preload("res://Cat.gd").new()
+var fx=preload("res://Fx.gd").new()
+var sfx=preload("res://Sfx.gd").new()
+var hero=preload("res://Player.gd").new()
+var hud=preload("res://Hud.gd").new()
+var shop=preload("res://Shop.gd").new()
+var icons=preload("res://Icons.gd").new()
+var layer=CanvasLayer.new()
+
+var s=fresh()
+var players={}
+var profiles={}
+var packs={}
+var carry={}
+var stats={}
+var tally={}
+var ready_at={}
+var special_at={}
+var rigs={}
+var bots={}
+var bot_clock={}
 var tool=0
 var last_hand=0
-var preferred_kart=0
-var axes={}
-var knock=Vector3.ZERO
-var cooldown={}
-var gesture={}
-var message_time=0.0
-var state=fresh()
-var limbs={}
-var rank_by_id={}
-var action_times={}
-var charge={}
-var race_time=0
-var race_stage=0
-var race_angles=0.0
-var ring
-var race_label
-const POWERS=["Nagerwut","Rindenspalter","Wumm!","Parmesanregen","Tiefenstoß","Sägefieber","Sternenregen","Vollgas","Quirlsturm","Saugschub","Dreifachstoß","Supernova"]
-const SKINS=["Gouda-Gigant","Cheddar-Klippe","Emmentaler","Parmesankern","Bergkäse"]
-const COLORS=["ffffff","ffad67","fff8a4","ffce97","affff9"]
-var zone=-1
-var rind=[]
-var game_time=0
-var result=false
-var particles=[]
-var chosen=0
-var previous_finds=-1
+var clock=0.0
+var tick=0.0
+var beat=0.0
+var save_timer=0.0
+var throw_lock=0.0
+var sniff_wait=0.0
+var hints=[]
+var hint_time=0.0
+var needle_hint=""
+var playing=false
+var played=false
+var online=false
+var guest=false
+var linked=true
+var autopilot=null
+var notices=[]
+var music
+var path="user://knabberbande.save"
+var opts_path="user://optionen.cfg"
+var opts={"name":"Maus","fur":0,"hat":0,"sens":1.0,"vol":.8,"music":.6,"full":false,"ip":"127.0.0.1"}
+var results=null
 
 func fresh():
-	# Slots 4 and 5 store the upgrade levels and save format version.
-	return [0,45.0,0.0,[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0],2,1,0,0,0,0]
-
-func migrate(data):
-	if data[5] is PackedByteArray:
-		# Earned points are reconstructed from layers and cores, so no refund counter is needed.
-		data[4]=[0,0,0,0,0,0]
-		data[5]=2
-		say("Alle Talentpunkte sind wieder verfügbar. Am Mäusebau T drücken.")
-	return data
-
-var players = {}
-var models = {}
-var bots = []
-var pos = Vector3(8,0,137)
-var yaw = 0.0
-var angle = PI
-var clock = 0.0
-var timer = 0.0
-var tick = 0
-var gold = 0
-var speed = 0.0
-var online = false
-var guest = false
-var linked = true
-var ping = 0.0
-
-var music
-var crunch
-var ui = CanvasLayer.new()
-var menu = Panel.new()
-var page = -1
-var bench
-var tip
-var address
-var notice = ""
-var muted = false
-var path = "user://kaese.save"
-
-func model(key):
-	return factory.asset(self,key)
-
-func audio(file,volume):
-	var a = AudioStreamPlayer.new()
-	a.stream = load("res://"+file+".mp3")
-	a.volume_db = volume
-	add_child(a)
-	return a
+	return {"loaf":0,"seed":randi()%100000,"money":0.0,"gems":0,"tools":1,"ups":[0,0,0,0,0,0],"bots":[0,0,0,0,0],"hats":1,"trophies":0,"needle":false,"clean":false,"time":0.0}
 
 func _ready():
 	get_tree().auto_accept_quit=false
-	for part in $Cheese.find_children("*","MeshInstance3D",true,false):
-		for i in part.mesh.get_surface_count():
-			var mat=part.get_active_material(i)
-			if mat and mat.resource_name.begins_with("Curd"):
-				rind.append(mat)
-	var env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("92dcff")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("fff7f2")
-	env.ambient_light_energy = 0.65
-	$Camera.environment = env
-	add_child(pantry)
+	load_opts()
+	for n in [cheese,loot,cat,fx,hero]:n.set("g",self)
+	for n in [pantry,cheese,fx,loot,sfx,hero,cat]:add_child(n)
+	var env=Environment.new()
 	pantry.build(env)
-	$Camera.fov=65
-	$Camera.far=950
+	$Camera.environment=env
+	hero.cam.environment=env
+	$Sun.rotation_degrees=Vector3(-47,-38,0)
+	$Sun.light_color=Color("ffe2b0")
+	$Sun.light_energy=1.15
 	$Sun.shadow_enabled=true
-	$Sun.directional_shadow_max_distance=108
-	$Sun.rotation_degrees=Vector3(-32,-42,0)
-	$Sun.light_energy=0.66
-	$Sun.light_color=Color("fff0d3")
-	for i in 5:
-		bots.append(model("Bot"+str(i)))
-	for i in 5:
-		var frame=Node3D.new()
-		add_child(frame)
-		factory.vehicle(frame,i)
-		frame.scale=Vector3.ONE*0.68
-		bots.append(frame)
-	ring=factory.asset(self,"Gate")
-	race_label=factory.signboard(ring,"",0,2.4,0,0.009)
-	for i in 3:caches.append(factory.cache(self,i))
-	music = audio("0",-14)
-	music.stream.loop = true
-	if DisplayServer.get_name()!="headless": music.play()
-	crunch = audio("1",-12)
-	build_ui()
+	$Sun.directional_shadow_max_distance=130
+	$Sun.shadow_blur=1.4
+	var fill=DirectionalLight3D.new()
+	add_child(fill)
+	fill.rotation_degrees=Vector3(-22,140,0)
+	fill.light_color=Color("8fb4ff")
+	fill.light_energy=.28
+	music=AudioStreamPlayer.new()
+	music.stream=load("res://0.mp3")
+	music.stream.loop=true
+	add_child(music)
+	add_child(layer)
+	for n in [hud,shop]:n.g=self
+	icons.g=self
+	add_child(icons)
+	layer.add_child(hud)
+	layer.add_child(shop)
+	apply_opts()
+	if DisplayServer.get_name()!="headless":music.play()
 	multiplayer.server_relay=false
 	multiplayer.connected_to_server.connect(connected)
-	multiplayer.connection_failed.connect(leave)
-	multiplayer.server_disconnected.connect(leave)
+	multiplayer.connection_failed.connect(func():leave("Kein Host unter dieser Adresse gefunden."))
+	multiplayer.server_disconnected.connect(func():leave("Verbindung zum Host verloren."))
 	multiplayer.peer_disconnected.connect(drop_player)
-	if FileAccess.file_exists(path):
-		var data = FileAccess.open(path,FileAccess.READ).get_var()
-		if data is Array:
-			if data.size()==11:
-				if data[5] is PackedByteArray and not FileAccess.file_exists(path+".atlas"):
-					var backup=FileAccess.open(path+".atlas",FileAccess.WRITE)
-					if backup:backup.store_var(data)
-				state=migrate(data)
-			elif data.size()==5:
-				state[0]=data[0]
-				state[1]=data[1]
-				state[2]=data[2]
-				for i in 5:state[3][i]=data[3][i]
-	tool=1 if state[6]&2 else 0
-	if "--host" in OS.get_cmdline_user_args(): host()
-	if "--join" in OS.get_cmdline_user_args(): join_game()
+	if not load_save():start_loaf()
+	$Camera.make_current()
+	var args=OS.get_cmdline_user_args()
+	if "--host" in args:
+		enter()
+		host()
+	elif "--join" in args:join(opts.ip)
+	else:shop.show_title()
 
-func drop_player(id):
-	players.erase(id)
-	cargo.erase(id)
-	charge.erase(id)
-	action_times.erase(id)
-	cooldown.erase(id)
-	gesture.erase(id)
+# ---------------------------------------------------------------- helpers
+
+func me():return multiplayer.get_unique_id()
+func sender():
+	var id=multiplayer.get_remote_sender_id()
+	return id if id else 1
+func ask(method,args):
+	if guest:
+		if linked:callv("rpc_id",[1,StringName(method)]+args)
+	else:callv(method,args)
+func tell(id,method,args):
+	if id==me():callv(method,args)
+	else:callv("rpc_id",[id,StringName(method)]+args)
+func can_advance():return s.needle and cheese.eaten()>=QUOTA
+func value():return cheese.spec(s.loaf)[8]
+func loaf_name():return cheese.spec(s.loaf)[4]
+func capacity():return round(80*pow(1.62,s.ups[0]))
+func special_time():return 5.0
+func at_home(p):return p.z>54.5 and Vector2(p.x-World.HUB.x,p.z-World.HUB.z).length()<13.5
+func at_scale(p):return Vector2(p.x-HOPPER.x,p.z-HOPPER.z).length()<7.0 and p.y<9
+func carrying(id):return carry.get(id)
+func lifted_by(id):
+	for k in carry:if carry[k]==-id:return k
+	return 0
+func has_needle(id):
+	var c=carry.get(id)
+	return c!=null and c>=0 and c<loot.list.size() and loot.list[c].kind=="needle"
+func burden():
+	var c=carry.get(me())
+	if c==null:return 1.0
+	if c<0:return .8
+	if not has_needle(me()):return .88
+	var help=0
+	for id in players:if id!=me() and players[id].p.distance_to(hero.pos())<6:help+=1
+	return minf(1.0,.58+.16*help)
+func seen(id):
+	if not players.has(id):return false
+	var u=players[id]
+	return not at_home(u.p) and u.f&1>0 and not cheese.covered(u.p) and not u.f&16
+func pname(id):return profiles.get(id,["Maus",0,0])[0]
+func say(text,color="fff4dc"):
+	notices.append([text,color,clock])
+	if notices.size()>4:notices.pop_front()
+func stat(id,key,amount=1):
+	if not stats.has(id):stats[id]={"eat":0.0,"smack":0,"fly":0,"cat":0,"loot":0,"piep":0,"boom":0}
+	stats[id][key]+=amount
+func fmt(v):
+	var units=["","K","M","Mrd","Bio","Brd"]
+	var i=0
+	while v>=(10000 if i==0 else 1000) and i<5:
+		v/=1000.0
+		i+=1
+	return str(int(v)) if i==0 else ("%.1f "%v).replace(".",",")+units[i]
+
+# ---------------------------------------------------------------- saving
+
+func load_opts():
+	var c=ConfigFile.new()
+	if c.load(opts_path)==OK:
+		for k in opts:
+			var v=c.get_value("spiel",k,opts[k])
+			if typeof(v)==typeof(opts[k]):opts[k]=v
+	opts.fur=clampi(opts.fur,0,7)
+	opts.hat=clampi(opts.hat,0,HATS.size()-1)
+
+func save_opts():
+	var c=ConfigFile.new()
+	for k in opts:c.set_value("spiel",k,opts[k])
+	c.save(opts_path)
+	apply_opts()
+
+func apply_opts():
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,opts.vol)))
+	music.volume_db=linear_to_db(maxf(.0001,opts.music))-14
+	if DisplayServer.get_name()!="headless":
+		var mode=DisplayServer.WINDOW_MODE_FULLSCREEN if opts.full else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode()!=mode and (opts.full or DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN):DisplayServer.window_set_mode(mode)
 
 func save():
-	if not guest:
-		var file = FileAccess.open(path,FileAccess.WRITE)
-		if file: file.store_var(state)
+	if guest or not played:return
+	var out=loot.pack()
+	for v in out:if v[2]==2:v[2]=1
+	var f=FileAccess.open(path+".neu",FileAccess.WRITE)
+	if not f:return
+	f.store_var({"v":1,"s":s,"cheese":cheese.pack(),"loot":out,"pack":packs.get(1,0.0),"stats":stats.get(1,{})})
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".neu"),ProjectSettings.globalize_path(path))
+
+func load_save():
+	if not FileAccess.file_exists(path):return false
+	var d=FileAccess.open(path,FileAccess.READ).get_var()
+	if not d is Dictionary or d.get("v")!=1:return false
+	s=fresh()
+	s.merge(d.s,true)
+	cheese.build(s.loaf,s.seed)
+	if not cheese.unpack(d.cheese):return false
+	loot.unpack(d.loot)
+	packs={1:d.pack}
+	if not d.stats.is_empty():stats={1:d.stats}
+	pantry.trophies(s.trophies)
+	return true
+
+func new_game():
+	s=fresh()
+	packs.clear()
+	stats.clear()
+	tool=0
+	last_hand=0
+	start_loaf()
+
+func start_loaf():
+	cheese.build(s.loaf,s.seed)
+	loot.scatter(s.loaf,s.seed)
+	pantry.trophies(s.trophies)
+	carry.clear()
+	hints.clear()
+	needle_hint=""
 
 func _notification(what):
-	if what==NOTIFICATION_WM_CLOSE_REQUEST:
-		music.stop()
-		crunch.stop()
-		set_process(false)
-		await get_tree().create_timer(0.25).timeout
-		get_tree().quit()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:quit()
 
-func _exit_tree():
-	if online:multiplayer.multiplayer_peer.close()
-	music.stop()
-	crunch.stop()
+func quit():
+	set_process(false)
+	set_physics_process(false)
+	playing=false
 	save()
+	music.stop()
+	sfx.hush()
+	if online:multiplayer.multiplayer_peer.close()
+	cheese.finish()
+	await get_tree().create_timer(.2).timeout
+	get_tree().quit()
+
+# ---------------------------------------------------------------- session
+
+func enter():
+	# Step from the title screen onto the table.
+	playing=true
+	played=true
+	profiles[me()]=[opts.name,opts.fur,opts.hat]
+	hero.place(SPAWN+Vector3((me()%7-3)*1.6 if me()>1 else 0.0,0,0))
+	hero.cam.make_current()
+	shop.hide_all()
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	say("Willkommen in der Knabberbande, "+opts.name+"!","ffd84a")
+
+func to_title():
+	save()
+	if online:
+		leave()
+		return
+	playing=false
+	for id in rigs.keys():drop_rig(id)
+	players.clear()
+	$Camera.make_current()
+	shop.show_title()
 
 func host():
-	if online: return
-	var peer = ENetMultiplayerPeer.new()
+	if online:return
+	var peer=ENetMultiplayerPeer.new()
 	if peer.create_server(PORT,7)!=OK:
-		say("Port belegt")
+		say("Port %d ist belegt."%PORT,"ff6a55")
 		return
-	multiplayer.multiplayer_peer = peer
-	online = true
+	multiplayer.multiplayer_peer=peer
+	online=true
 	print("Host bereit")
-	show_menu(-1)
+	say("Deine Tür steht offen. Freunde treten über deine IP bei.","8ee6b2")
 
-func join_game():
-	if online: return
-	var peer = ENetMultiplayerPeer.new()
-	if peer.create_client(address.text.strip_edges(),PORT)!=OK:
-		say("Ungültige Adresse")
+func join(ip):
+	if online:return
+	var peer=ENetMultiplayerPeer.new()
+	if peer.create_client(ip.strip_edges(),PORT)!=OK:
+		say("Ungültige Adresse","ff6a55")
 		return
 	save()
+	guest=true
+	linked=false
+	online=true
 	players.clear()
-	guest = true
-	linked = false
-	online = true
-	multiplayer.multiplayer_peer = peer
-	show_menu(-1)
+	profiles.clear()
+	multiplayer.multiplayer_peer=peer
 
 func connected():
-	pos.x+=1.85*(1+multiplayer.get_unique_id()%7)
-	linked = true
-	print("Verbunden")
+	hello.rpc_id(1,opts.name,opts.fur,opts.hat)
 
-func leave():
+func leave(why=""):
 	if not online:return
 	online=false
 	multiplayer.multiplayer_peer.close()
 	save()
-	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+	cheese.finish()
+	if why!="":get_tree().root.set_meta("farewell",why)
 	get_tree().reload_current_scene.call_deferred()
 
-func radius():
-	return 60*pow(1-state[0]/100.0,1.0/3)
+func drop_player(id):
+	if profiles.has(id) and not guest:joined.rpc(id,false,pname(id))
+	if carry.has(id) and not guest:release(id,Vector3.ZERO)
+	for k in carry.keys():if carry[k]==-id:carry.erase(k)
+	for d in [players,profiles,packs,tally,ready_at,special_at]:d.erase(id)
+	drop_rig(id)
+	if not guest and online:
+		roster.rpc(profiles)
+		grip.rpc(carry)
 
-func hp(n):
-	return round((45+min(n,10)*71+n*n*3.65)*pow(1.21,n))
+@rpc("any_peer","reliable")
+func hello(n:String,fur:int,hat:int):
+	if guest:return
+	var id=sender()
+	set_profile(id,n,fur,hat)
+	world.rpc_id(id,s,cheese.pack(),loot.pack(),cat.state(),packs,carry,profiles)
+	roster.rpc(profiles)
+	joined.rpc(id,true,pname(id))
 
-func machine_level(i):
-	return i*20 if i<5 else 5+20*(i-5)
+func set_profile(id,n,fur,hat):
+	n=n.strip_edges().left(14)
+	hat=clampi(hat,0,HATS.size()-1)
+	if not s.hats&(1<<hat):hat=0
+	profiles[id]=[n if n!="" else "Maus",clampi(fur,0,7),hat]
 
-func price(i):
-	return ceil(25*pow(1.21,machine_level(i)+state[3][i]*2))
+@rpc("any_peer","reliable")
+func dress(n:String,fur:int,hat:int):
+	if guest:return
+	set_profile(sender(),n,fur,hat)
+	if online:roster.rpc(profiles)
 
-func tool_price(i):
-	return ceil((12+33*(i-1))*pow(1.21,LEVEL[i]))
+@rpc("authority","reliable")
+func world(state,field,items,cat_state,p,c,who):
+	s=state
+	cheese.build(s.loaf,s.seed)
+	cheese.unpack(field)
+	loot.unpack(items)
+	cat.apply(cat_state)
+	packs=p
+	carry=c
+	profiles=who
+	pantry.trophies(s.trophies)
+	linked=true
+	print("Verbunden")
+	enter()
 
-func points():
-	var total=4+state[0]*6+state[7]
-	for level in state[4]:total-=Upgrades.SPENT[level]
-	return total
+@rpc("authority","reliable")
+func roster(who):profiles=who
 
-func cargo_limit():
-	return 6+state[4][3]
+@rpc("authority","call_local","reliable")
+func joined(_id,yes,n):
+	say(n+(" ist dabei!" if yes else " hat sich verkrümelt."),"8ee6b2" if yes else "ffb36b")
+	sfx.play("squeak",null,1.2,-8)
 
-func layer_power():
-	return pow(1.21,state[0])*(1.0+0.00014*state[0]*state[0])
+@rpc("any_peer","unreliable_ordered")
+func motion(p:Vector3,y:float,h:float,f:int,t:int):
+	if guest or not p.is_finite() or not is_finite(y) or not is_finite(h):return
+	var id=sender()
+	if not profiles.has(id):return
+	place_player(id,p.limit_length(260),y,h,f,t)
 
-func at_base(where):
-	return where.distance_to(BASE)<=7.9
+func place_player(id,p,y,h,f,t):
+	if t<0 or t>=TOOLS.size() or not s.tools&(1<<t):t=0
+	players[id]={"p":p,"y":y,"h":h,"f":f,"t":t}
 
-func available(kind,i):
+@rpc("authority","unreliable_ordered")
+func sync(who,items,p,state,cat_state):
+	if not linked:return
+	var fresh_ids={}
+	for v in who:
+		fresh_ids[v[0]]=true
+		if v[0]!=me():players[v[0]]={"p":v[1],"y":v[2],"h":v[3],"f":v[4],"t":v[5]}
+	for id in players.keys():if not fresh_ids.has(id) and id!=me():players.erase(id)
+	loot.follow(items)
+	packs=p
+	s=state
+	cat.apply(cat_state)
+
+# ---------------------------------------------------------------- digging
+
+@rpc("any_peer","reliable")
+func dig(p:Vector3,big:bool):
+	if guest or not p.is_finite():return
+	var id=sender()
+	if not players.has(id):return
+	var u=players[id]
+	if u.p.distance_to(p)>12 or clock<ready_at.get(id,0.0):return
+	if big:
+		if clock<special_at.get(id,0.0):return
+		special_at[id]=clock+special_time()*.85
+	else:ready_at[id]=clock+TOOLS[u.t][2]*.7
+	var r=TOOLS[u.t][1]*(1+.07*s.ups[2])*(1.75 if big else 1.0)
+	var crit=randf()<s.ups[3]*.07
+	var gone=cheese.carve(p,r)
+	var gain=minf(gone*(3 if crit else 1),maxf(0,capacity()-packs.get(id,0.0)))
+	packs[id]=packs.get(id,0.0)+gain
+	stat(id,"eat",gone)
+	if online:crumbled.rpc(p,r)
+	bitten.rpc(id,p,gain,gone,crit)
+	loot.uncover(p,r)
+
+@rpc("authority","reliable")
+func crumbled(p,r):cheese.carve(p,r)
+
+@rpc("authority","call_local","unreliable")
+func bitten(id,p,gain,gone,crit):
+	if id==me():
+		if gone>.2:
+			if gain<=0:
+				hud.nudge_pack()
+				sfx.play("full",null,1.0,-10)
+			else:
+				fx.suck(p,func():return hero.pos()+Vector3.UP*.45,clampi(int(gain*.4)+1,1,6),cheese.spec(s.loaf)[6])
+				if crit:fx.text(p+Vector3.UP,"×3!","ff8fd0",1.3)
+	elif gone>.2:
+		fx.burst(p,cheese.spec(s.loaf)[6],6,6)
+		sfx.play("bite",p,randf_range(.85,1.2),-4)
+
+func bite_feedback(p,r,big):
+	var c=cheese.spec(s.loaf)
+	fx.burst(p,c[6],int(5+r*3)*(3 if big else 1),5+r*1.6,.2+r*.03)
+	sfx.play("bite",null,randf_range(.9,1.25)*(1.15-r*.09),-9)
+	if big:
+		sfx.play("punch",null,.7,-4)
+		fx.puff(p,c[6],12,1.5)
+
+@rpc("authority","call_local","reliable")
+func unearth(i):
+	if i>=loot.list.size():return
+	var it=loot.list[i]
+	if it.mode!=loot.BURIED:return
+	loot.set_mode(i,loot.LOOSE)
+	var p=it.node.position
+	cheese.carve(p,1.0)
+	var treasure=it.kind=="needle"
+	fx.burst(p,"ffe27a" if it.kind!="gem" else "8ff3ff",10,7,.18,1.5)
+	if treasure:
+		say("DIE GOLDENE NADEL! Schleppt sie zur Krümelwaage!","ffd84a")
+		sfx.play("fanfare",null,1.0,-3)
+		fx.wave(p,9)
+	elif p.distance_to(hero.pos())<14:
+		sfx.play("coin",p,.8,-6)
+		if it.kind!="gem":say(loot.KINDS[it.kind][1]+" gefunden!")
+
+@rpc("authority","call_local","reliable")
+func gem_found(i,id):
+	if i>=loot.list.size() or loot.list[i].mode!=loot.LOOSE:return
+	loot.set_mode(i,loot.GONE)
+	fx.text(loot.list[i].node.position,"+1 Kristall","8ff3ff")
+	fx.burst(loot.list[i].node.position,"8ff3ff",12,7,.16,2)
+	sfx.play("coin",loot.list[i].node.position,1.5,-4)
+	if not guest:
+		s.gems+=1
+		stat(id,"loot")
+
+# ---------------------------------------------------------------- carrying and chaos
+
+func interact():
+	var p=hero.pos()
+	if lifted_by(me()):
+		ask("wriggle",[])
+		return
+	if carry.has(me()):
+		ask("toss",[Vector3(0,1,0)+hero.aim_dir()*2.0])
+		return
+	var i=loot.near(p+Vector3.UP,3.6)
+	if i>=0:
+		ask("grab",[i])
+		return
+	var pal=friend_near(p,3.2)
+	if pal:
+		ask("lift",[pal])
+		return
+	if at_home(p) or at_scale(p):shop.show_shop()
+
+func friend_near(p,reach):
+	var best=0
+	for id in players:
+		if id==me():continue
+		var d=players[id].p.distance_to(p)
+		if d<reach and not lifted_by(id):
+			reach=d
+			best=id
+	return best
+
+@rpc("authority","call_local","reliable")
+func grip(c):
+	carry=c.duplicate()
+
+@rpc("any_peer","reliable")
+func grab(i:int):
+	if guest:return
+	var id=sender()
+	if not players.has(id) or carry.has(id) or lifted_by(id) or i<0 or i>=loot.list.size():return
+	var it=loot.list[i]
+	if it.mode!=loot.LOOSE or it.kind=="gem" or it.node.position.distance_to(players[id].p)>7:return
+	carry[id]=i
+	it.fuse=0.0
+	picked.rpc(i,id)
+	grip.rpc(carry)
+
+@rpc("authority","call_local","reliable")
+func picked(i,id):
+	loot.set_mode(i,loot.HELD)
+	sfx.play("pop",loot.list[i].node.position,.6,0)
+	if rigs.has(id):rigs[id].anim.bump(3)
+
+@rpc("any_peer","reliable")
+func lift(who:int):
+	if guest:return
+	var id=sender()
+	if not players.has(id) or not players.has(who) or id==who or carry.has(id) or lifted_by(id) or lifted_by(who) or players[id].p.distance_to(players[who].p)>5:return
+	if carry.has(who):release(who,Vector3.UP*3)
+	carry[id]=-who
+	grip.rpc(carry)
+	chirp.rpc(who,4)
+
+@rpc("any_peer","reliable")
+func wriggle():
+	if guest:return
+	var id=sender()
+	var by=lifted_by(id)
+	if not by:return
+	carry.erase(by)
+	grip.rpc(carry)
+	tell(id,"flung",[Vector3(randf_range(-5,5),10,randf_range(-5,5)),.25])
+
+@rpc("any_peer","reliable")
+func toss(v:Vector3):
+	if guest or not v.is_finite():return
+	release(sender(),v.limit_length(34))
+
+func release(id,v):
+	if not carry.has(id) or not players.has(id):return
+	var c=carry[id]
+	carry.erase(id)
+	grip.rpc(carry)
+	var flat=Vector3(v.x,0,v.z)
+	if c<0:
+		tell(-c,"flung",[v*1.15+Vector3.UP*2,1.3])
+		stat(-c,"fly")
+		return
+	var it=loot.list[c]
+	var from=players[id].p+Vector3.UP*2.7+(flat.normalized()*1.1 if flat.length()>.5 else Vector3.ZERO)
+	if cheese.solid(from):from=players[id].p+Vector3.UP*1.5
+	it.thrown=id
+	if it.kind=="bomb" and v.length()>9:it.fuse=1.9
+	dropped.rpc(c,from,it.fuse)
+	it.node.linear_velocity=v
+	it.node.angular_velocity=Vector3(randf_range(-6,6),randf_range(-6,6),randf_range(-6,6)) if v.length()>9 else Vector3.ZERO
+
+@rpc("authority","call_local","reliable")
+func dropped(i,p,fuse):
+	loot.list[i].node.position=p
+	loot.list[i].goal=p
+	loot.list[i].fuse=fuse
+	loot.set_mode(i,loot.LOOSE)
+	sfx.play("whoosh",p,1.2,-4)
+
+@rpc("authority","reliable")
+func flung(v,time):hero.fling(v,time)
+
+@rpc("any_peer","reliable")
+func smack(dir:Vector3):
+	if guest or not dir.is_finite():return
+	var id=sender()
+	if not players.has(id) or clock<ready_at.get(-id,0.0):return
+	ready_at[-id]=clock+.55
+	dir=Vector3(dir.x,0,dir.z).normalized()
+	var p=players[id].p
+	var best=0
+	var reach=4.6
+	for k in players:
+		if k==id:continue
+		var d=players[k].p-p
+		if d.length()<reach and (d.length()<1.2 or d.normalized().dot(dir)>.35):
+			reach=d.length()
+			best=k
+	if best:
+		var up=8.5
+		if carry.has(best):release(best,dir*8+Vector3.UP*7)
+		if lifted_by(best):
+			carry.erase(lifted_by(best))
+			grip.rpc(carry)
+		tell(best,"flung",[dir*17+Vector3.UP*up,1.1])
+		stat(id,"smack")
+		stat(best,"fly")
+	for it in loot.list:
+		if it.mode==loot.LOOSE and it.kind!="gem" and it.node.position.distance_to(p+dir*1.6+Vector3.UP)<3:
+			it.node.sleeping=false
+			it.node.linear_velocity=dir*20+Vector3.UP*7
+			it.thrown=id
+			if it.kind=="bomb" and it.fuse<=0:
+				it.fuse=1.5
+				dropped.rpc(loot.list.find(it),it.node.position,1.5)
+	punched.rpc(id,best)
+
+@rpc("authority","call_local","reliable")
+func punched(id,hit):
+	if rigs.has(id):rigs[id].punch=.36
+	if id==me():hero.shake=maxf(hero.shake,.3)
+	if hit and players.has(hit):
+		var at=players[hit].p+Vector3.UP*1.4
+		fx.burst(at,"ffe14a",10,9,.2,1.2)
+		fx.text(at+Vector3.UP,["BOING!","ZACK!","BONK!","PLOPP!"][randi()%4],"ff8a6a",1.3)
+		sfx.play("punch",at,randf_range(.85,1.15),3)
+	else:sfx.play("whoosh",players[id].p if players.has(id) else null,1.4,-6)
+
+func launch():
+	if hero.tumble>0:return
+	var goal=Vector3(0,cheese.H+1,0)+Vector3(randf_range(-3,3),0,randf_range(-3,3))
+	var from=hero.pos()
+	var t=1.75
+	hero.fling((goal-from)/t+Vector3.UP*hero.GRAVITY*t*.5,1.75)
+	ask("trapped",[])
+
+@rpc("any_peer","reliable")
+func trapped():
+	if guest:return
+	stat(sender(),"fly")
+	snap.rpc()
+
+@rpc("authority","call_local","reliable")
+func snap():
+	sfx.play("boing",TRAP,.7,5)
+	sfx.play("punch",TRAP,.6,3)
+	fx.puff(TRAP+Vector3.UP)
+	var arm=pantry.trap_arm
+	arm.rotation.x=-2.4
+	create_tween().tween_property(arm,"rotation:x",0.0,1.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+
+@rpc("any_peer","reliable")
+func piep(i:int):
+	if not guest:chirp.rpc(sender(),clampi(i,0,PIEPS.size()-1))
+
+@rpc("authority","call_local","reliable")
+func chirp(id,i):
+	if not players.has(id):return
+	stat(id,"piep")
+	fx.text(players[id].p+Vector3.UP*3.6,PIEPS[i],"ffffff",1.4)
+	sfx.play("squeak",players[id].p,randf_range(.8,1.5),2)
+	if rigs.has(id):rigs[id].anim.bump(4)
+
+@rpc("any_peer","reliable")
+func fell():
+	if guest:return
+	var id=sender()
+	stat(id,"fly")
+	packs[id]=packs.get(id,0.0)*.5
+	if carry.has(id):release(id,Vector3.ZERO)
+
+@rpc("authority","call_local","reliable")
+func slam(p):cat.slam_at(p)
+
+func slam_landed(p):
+	hero.shake=maxf(hero.shake,clampf(1.3-hero.pos().distance_to(p)*.014,.2,1.2))
+	fx.puff(p,"ffe9c8",18,2.4)
+	fx.wave(p+Vector3.UP*.3,8)
+	sfx.play("boom",p,.9,5)
+	# The paw hurts only the mice below it, and it cracks the cheese wide open.
+	var mine=hero.pos()
+	if playing and Vector2(mine.x-p.x,mine.z-p.z).length()<5.2 and absf(mine.y-p.y)<7 and not at_home(mine) and not cheese.covered(mine):
+		var out=Vector3(mine.x-p.x,0,mine.z-p.z).normalized()
+		hero.fling(out*20+Vector3.UP*15,2.0)
+		say("Platt gemacht! Die Hälfte deiner Krümel ist futsch.","ff6a55")
+		ask("squashed",[])
+	if not guest:
+		var gone=cheese.carve(p,3.4)
+		if online:crumbled.rpc(p,3.4)
+		if gone>1:fx.burst(p,cheese.spec(s.loaf)[6],30,14,.4)
+		loot.uncover(p,3.4)
+
+@rpc("any_peer","reliable")
+func squashed():
+	if guest:return
+	var id=sender()
+	stat(id,"cat")
+	stat(id,"fly")
+	packs[id]=packs.get(id,0.0)*.5
+	if carry.has(id):release(id,Vector3.UP*9)
+
+@rpc("authority","call_local","reliable")
+func explode(i,p):
+	if i>=loot.list.size() or loot.list[i].mode==loot.GONE:return
+	loot.set_mode(i,loot.GONE)
+	fx.burst(p,"ff8a2a",36,17,.45,1.6)
+	fx.burst(p,"ffe14a",24,12,.35,2)
+	fx.puff(p,"5b4a4a",16,3)
+	fx.wave(p,11,"ffb04a")
+	sfx.play("boom",p,1.2,7)
+	hero.shake=maxf(hero.shake,clampf(1.4-hero.pos().distance_to(p)*.03,0,1.3))
+	var d=hero.pos()+Vector3.UP-p
+	if playing and d.length()<9 and not at_home(hero.pos()):hero.fling(d.normalized()*(24-d.length())+Vector3.UP*9,1.6)
+	if guest:return
+	var gone=cheese.carve(p,5.4)
+	if online:crumbled.rpc(p,5.4)
+	loot.uncover(p,5.4)
+	for id in players:if players[id].p.distance_to(p)<9:stat(id,"fly")
+	if loot.list[i].thrown:stat(loot.list[i].thrown,"boom")
+	if gone>1:
+		var cash=gone*value()*.6
+		s.money+=cash
+		say_all.rpc("KAWUMM!  +%s Krümel"%fmt(cash),"ffb04a")
+	for it in loot.list:
+		if it.mode==loot.LOOSE and it.node.position.distance_to(p)<9:
+			it.node.sleeping=false
+			it.node.linear_velocity=(it.node.position-p).normalized()*13+Vector3.UP*8
+
+@rpc("authority","call_local","reliable")
+func say_all(t,c):say(t,c)
+
+# ---------------------------------------------------------------- trade
+
+@rpc("authority","call_local","reliable")
+func sold(i,_by):
+	if i>=loot.list.size() or loot.list[i].mode==loot.GONE:return
+	var it=loot.list[i]
+	loot.set_mode(i,loot.GONE)
+	var cash=loot.worth(it.kind)
+	var at=HOPPER+Vector3.UP*7
+	fx.text(at,"+"+fmt(cash),"ffd84a",2)
+	fx.burst(HOPPER+Vector3.UP*5,"ffd84a",24,11,.25,.8)
+	sfx.play("coin",HOPPER,.8,3)
+	if it.kind=="needle":
+		s.needle=true
+		s.trophies+=1
+		pantry.trophies(s.trophies)
+		fx.confetti(at)
+		sfx.play("fanfare",null,1,0)
+		say("Nadel geborgen!","ffd84a")
+	else:say("%s verkauft"%loot.KINDS[it.kind][1],"ffd84a")
+	if guest:return
+	s.money+=cash
+	for id in carry.keys():
+		if carry[id]==i:
+			carry.erase(id)
+			stat(id,"loot")
+			grip.rpc(carry)
+	save()
+
+@rpc("authority","call_local","reliable")
+func paid(id,cash):
+	sfx.play("coin",HOPPER,1.0,3)
+	fx.text(HOPPER+Vector3.UP*7,"+"+fmt(cash),"ffd84a",1.8)
+	fx.burst(HOPPER+Vector3.UP*5,"ffd84a",14,8,.2,.6)
+	if id==me():hud.pop_money()
+
+func tool_price(i):return TOOLS[i][3]
+func up_price(i):return ceilf(UPS[i][2]*pow(UPS[i][3],s.ups[i]))
+func bot_price(i):return ceilf(BOTS[i][3]*pow(1.75,s.bots[i]))
+func bomb_price():return ceilf(35*value())
+
+func can_buy(kind,i):
 	match kind:
-		0,6:return i>=0 and i<10 and state[0]>=machine_level(i) and state[2]>=price(i)
-		1:return i>=0 and i<6 and state[4][i]<5 and points()>=Upgrades.cost(state[4][i])
-		3:return i>0 and i<12 and not state[6]&(1<<i) and state[0]>=LEVEL[i] and state[7]>=FIND[i] and state[2]>=tool_price(i)
-		4:return state[4].count(0)<6
+		"tool":return i>0 and i<TOOLS.size() and not s.tools&(1<<i) and s.money>=tool_price(i)
+		"up":return i>=0 and i<6 and s.ups[i]<5 and s.money>=up_price(i)
+		"bot":return i>=0 and i<5 and s.bots[i]<MAX_BOTS and s.money>=bot_price(i)
+		"hat":return i>0 and i<HATS.size() and not s.hats&(1<<i) and s.gems>=HAT_PRICE[i]
+		"bomb":return s.money>=bomb_price()
 	return false
 
 @rpc("any_peer","reliable")
-func buy(kind:int,i:int):
-	var id=multiplayer.get_remote_sender_id()
-	if not id:id=1
-	if (kind==4 and id!=1) or guest or state[0]>=100 or not players.has(id) or not at_base(players[id][0]) or not available(kind,i):return
+func buy(kind:String,i:int):
+	if guest or not can_buy(kind,i):return
+	var id=sender()
+	if not players.has(id):return
+	var what=""
 	match kind:
-		0,6:
-			while state[2]>=price(i):
-				state[2]-=price(i)
-				state[3][i]+=1
-				if kind==0:break
-		1:
-			state[4][i]+=1
-		3:
-			state[2]-=tool_price(i)
-			state[6]|=1<<i
-			if id==1:select_loadout(i)
-			else:equip.rpc_id(id,i)
-		4:
-			state[4].fill(0)
+		"tool":
+			s.money-=tool_price(i)
+			s.tools|=1<<i
+			what=TOOLS[i][0]
+			tell(id,"take_tool",[i])
+		"up":
+			s.money-=up_price(i)
+			s.ups[i]+=1
+			what="%s Stufe %d"%[UPS[i][0],s.ups[i]]
+		"bot":
+			s.money-=bot_price(i)
+			s.bots[i]+=1
+			what=BOTS[i][0]
+		"hat":
+			s.gems-=HAT_PRICE[i]
+			s.hats|=1<<i
+			what=HATS[i]
+			tell(id,"wear",[i])
+		"bomb":
+			s.money-=bomb_price()
+			what="Chilibombe"
+			put.rpc("bomb",SPAWN+Vector3(randf_range(-3,3),3,-1))
+	bought.rpc(pname(id),what)
 	save()
 
-@rpc("authority","reliable")
-func equip(i):
-	chosen=i
+@rpc("authority","call_local","reliable")
+func put(kind,p):loot.add(kind,p)
 
-func select_loadout(i):
-	if i<7:
+@rpc("authority","call_local","reliable")
+func bought(who,what):
+	sfx.play("buy",null,1,-4)
+	say("%s: %s!"%[who,what] if players.size()>1 else what+"!","8ee6b2")
+
+@rpc("authority","reliable")
+func take_tool(i):
+	s.tools|=1<<i
+	if i>=7 and tool<7:last_hand=tool
+	tool=i
+
+@rpc("authority","reliable")
+func wear(i):
+	s.hats|=1<<i
+	opts.hat=i
+	save_opts()
+	ask("dress",[opts.name,opts.fur,opts.hat])
+
+func choose_tool(i):
+	if i<7 and s.tools&(1<<i):
+		if tool!=i:sfx.play("click",null,1.2,-10)
 		tool=i
-		return
-	preferred_kart=i
-	if tool>=7:toggle_ride()
-	say(TOOLS[i]+" bereit   ·   X zum Einsteigen")
+
+func cycle(step):
+	if tool>=7:return
+	for j in 7:
+		tool=posmod(tool+step,7)
+		if s.tools&(1<<tool):break
+	sfx.play("click",null,1.2,-12)
 
 func toggle_ride():
 	if tool>=7:
-		tool=last_hand if state[6]&(1<<last_hand) else 0
+		tool=last_hand if s.tools&(1<<last_hand) else 0
 		return
-	if preferred_kart<7 or not state[6]&(1<<preferred_kart):
-		preferred_kart=0
-		for i in range(11,6,-1):
-			if state[6]&(1<<i):
-				preferred_kart=i
-				break
-	if not preferred_kart:
-		say("Fahrzeuge gibt es im Mäusebau")
-		return
-	last_hand=tool
-	tool=preferred_kart
+	for i in range(11,6,-1):
+		if s.tools&(1<<i):
+			if carry.has(me()):return
+			last_hand=tool
+			tool=i
+			sfx.play("boing",null,.6,-8)
+			fx.puff(hero.pos())
+			return
+	say("Fahrzeuge gibt es im Mäusebau.")
 
-func cycle():
-	if tool>=7:
-		toggle_ride()
-		return
-	for j in 7:
-		tool=(tool+1)%7
-		if state[6]&(1<<tool):break
-
-func say(msg):
-	notice=msg
-	message_time=2.3
-
-func pocket(i):
-	var a=0.185+state[0]*1.7+i*TAU/3
-	return Vector3(sin(a),0,cos(a))*radius()
-
-func target(p):
-	for i in 3:
-		if not state[8]&(1<<i) and pocket(i).distance_to(p)<3.7:return i
-	return -1
+func sniff():
+	if sniff_wait>0 or hero.tumble>0:return
+	sniff_wait=maxf(2.5,6.0-s.ups[5]*.6)
+	sfx.play("sniff",null,randf_range(.9,1.1),-3)
+	hints.clear()
+	hint_time=3.5
+	var p=hero.pos()+Vector3.UP
+	var reach=11.0+s.ups[5]*5
+	for i in loot.list.size():
+		var it=loot.list[i]
+		if it.kind=="needle" and it.mode in [loot.BURIED,loot.LOOSE]:
+			var d=it.node.position.distance_to(p)
+			var warm=d/maxf(14.0,cheese.R)
+			needle_hint="Nadel: "+("KOCHEND HEISS!" if d<6 else ("heiß!" if warm<.45 else ("warm" if warm<.8 else ("lauwarm" if warm<1.25 else "eiskalt"))))
+			if d<reach*.55:hints.append(i)
+		elif it.mode==loot.BURIED and it.node.position.distance_to(p)<reach:hints.append(i)
+	if s.needle:needle_hint=""
 
 @rpc("any_peer","reliable")
-func smack(hard:bool):
-	if guest:return
-	var id=multiplayer.get_remote_sender_id()
-	if not id:id=1
-	if players.has(id) and at_base(players[id][0]):return
-	if not players.has(id) or cooldown.get(id,0)>tick:return
-	cooldown[id]=tick+(13 if hard else 7)
-	var p=players[id][0]
-	var hit=0
-	var best=4.2
-	for key in players:
-		var d=p.distance_to(players[key][0])
-		if key!=id and d<best and not at_base(players[key][0]):
-			best=d
-			hit=key
-	var impulse=Vector3.ZERO
-	if hit:
-		impulse=(players[hit][0]-p).normalized()
-		if impulse.length()<0.1:impulse=Vector3.RIGHT
-		impulse*=34 if hard else 19
-	impact(id,hit,impulse,hard)
-	if online:impact.rpc(id,hit,impulse,hard)
+func next_loaf():
+	if guest or not can_advance():return
+	# Nobody loses crumbs in transit.
+	for id in packs:s.money+=packs[id]*value()
+	packs.clear()
+	for id in carry.keys():release(id,Vector3.ZERO)
+	var sheet=awards()
+	var done=[loaf_name(),cheese.eaten(),s.time,sheet]
+	s.loaf+=1
+	s.seed=randi()%100000
+	s.needle=false
+	s.clean=false
+	s.time=0.0
+	stats.clear()
+	arrive.rpc(s,done)
+	save()
 
-@rpc("authority","reliable")
-func impact(id,hit,impulse,hard):
-	gesture[id]=[clock,hard]
-	if hit==multiplayer.get_unique_id():
-		knock=impulse
-		ping=0.36
-	if hit and players.has(hit):
-		burst(players[hit][0]+Vector3.UP*2,"ff746e",10)
-	if id==multiplayer.get_unique_id() or hit==multiplayer.get_unique_id():
-		crunch.pitch_scale=0.65 if hard else 1.65
-		if DisplayServer.get_name()!="headless":crunch.play()
+@rpc("authority","call_local","reliable")
+func arrive(state,done):
+	s=state
+	start_loaf()
+	bot_clock.clear()
+	if playing and not at_home(hero.pos()):hero.place(SPAWN)
+	sfx.play("fanfare",null,1.1,-2)
+	shop.show_results(done)
 
-func burst(p,c,n):
-	for j in n:
-		var m=factory.box(self,c,p.x,p.y,p.z,0.17,0.17,0.17)
-		particles.append([m,Vector3(randf_range(-4,4),randf_range(3,7),randf_range(-4,4)),clock])
+func awards():
+	var defs=[["eat","Größter Vielfraß","%d Einheiten Käse verputzt"],["cat","Katzenspielzeug","%d Mal plattgemacht"],["smack","Raufbold","%d Mäuse verkloppt"],["fly","Flugmaus des Tages","%d Mal durch die Luft geflogen"],["boom","Sprengmeister","%d Bomben gezündet"],["loot","Schatzmaus","%d Fundstücke geborgen"],["piep","Quasselstrippe","%d Mal gepiepst"]]
+	var out=[]
+	for d in defs:
+		var best=0.0
+		var who=0
+		for id in stats:
+			if stats[id][d[0]]>best and profiles.has(id):
+				best=stats[id][d[0]]
+				who=id
+		if who:out.append([pname(who),profiles[who][1],profiles[who][2],d[1],d[2]%int(best)])
+	return out.slice(0,5)
 
-func purchase(kind,i):
-	if guest: buy.rpc_id(1,kind,i)
-	else: buy(kind,i)
+# ---------------------------------------------------------------- frame
 
-@rpc("any_peer","unreliable_ordered")
-func motion(p:Vector3,a:float,b:bool,f:bool,t:int,moving:bool):
-	if guest or not p.is_finite() or not is_finite(a) or p.length()>Terrain.LIMIT+1: return
-	var id = multiplayer.get_remote_sender_id()
-	var slot = 1
-	while slot<8 and players.values().any(func(v):return v[4]==slot): slot+=1
-	if players.has(id): slot = players[id][4]
-	if t<0 or t>=12 or not state[6]&(1<<t):t=0
-	players[id]=[p,a,b,f,slot,t,moving]
+func _physics_process(dt):
+	if guest or not playing:return
+	loot.host_tick(dt)
 
-@rpc("authority","unreliable_ordered")
-func sync(data,pack,g,r,race):
-	race_time=race[0]
-	race_stage=race[1]
-	race_angles=race[2]
-	if race.size()>5 and multiplayer.get_unique_id() in race[5]:
-		crit_until=clock+0.34
-	if race.size()>3:
-		depleted=race[3]
-		var id=multiplayer.get_unique_id()
-		if cargo.get(id,0)>0 and race[4].get(id,0)==0:say("Nüsse verkauft")
-		cargo=race[4]
-	state=data
-	players=pack
-	gold=g
-	speed=r
-	if not state[6]&(1<<tool):tool=0
-
-func snapshot():
-	return state.duplicate(true)
-
-@rpc("any_peer","reliable")
-func power():
-	if guest or state[0]>=100:return
-	var id=multiplayer.get_remote_sender_id()
-	if not id:id=1
-	if not players.has(id) or action_times.get(id,0)>tick:return
-	var u=players[id]
-	if u[0].length()>radius()+(4.2 if u[5]>=7 else 3.0):return
-	var t=u[5]
-	var delay=160-20*state[4][5]
-	action_times[id]=tick+delay
-	var damage=layer_power()*POWER[t]*(1+state[4][0]*0.4)
-	if t in [1,2,4,7,10]:
-		state[1]=max(0.0,state[1]-damage*3)
-		state[2]+=damage*3
-		state[9]=min(31,state[9]+10)
-	elif t in [3,6,9,11]:
-		state[2]+=damage*6
-		gold=max(gold,24+state[4][4]*6)
-	else:
-		charge[id]=tick+45
-	power_fx(id,u[0],t,delay)
-	if online:power_fx.rpc(id,u[0],t,delay)
-
-@rpc("authority","reliable")
-func power_fx(id,at,t,delay):
-	burst(at+Vector3.UP*2,"ffdc47" if t%2 else "6ceee6",24)
-	if id==multiplayer.get_unique_id():
-		game_time=tick+delay
-		say(POWERS[t]+"!")
-		crunch.pitch_scale=0.54
-		if DisplayServer.get_name()!="headless":crunch.play()
-
-func gate_pos():
-	var a=race_angles+race_stage*0.96
-	return Vector3(sin(a),0,cos(a))*(radius()+6)
-
-func sprint_event():
-	if state[0]>=100:
-		race_time=0
-		return
-	if tick%900==340:
-		race_time=220
-		race_stage=0
-		race_angles=atan2(pos.x,pos.z)+0.4
-	if race_time<=0:return
-	race_time-=1
-	for u in players.values():
-		if u[0].distance_to(gate_pos())<2.1:
-			race_stage+=1
-			if race_stage==3:
-				race_time=0
-				state[2]+=pow(1.21,state[0])*100
-				gold=max(gold,180)
-				break
-
-func simulate():
-	lucky.clear()
-	var n = state[0]
-	if n>=100:
-		speed=0
-		return
-	var p = state[4]
-	if tick%750==600:gold=max(gold,100+p[4]*30)
-	gold=max(0,gold-1)
-	var k=layer_power()
-	var auto_power = 0.0
-	for i in 10: auto_power+=state[3][i]*(1+(i%5)*0.25)*(1 if i<5 else 0.72)
-	speed=k*auto_power*0.012*(1+p[1]*0.8)
-	state[10]=max(0,state[10]-1)
+func host_step(dt):
+	s.time+=dt
+	cat.host_tick(dt)
 	for id in players:
-		var u=players[id]
-		var t=u[5]
-		if u[2] and u[0].length()<=radius()+(4.2 if t>=7 else 3.0):
-			var spot=target(u[0])
-			var power=POWER[t]
-			if charge.get(id,0)>tick:power*=2.0
-			if spot!=-1:
-				power*=1.6
-				state[9]+=1
-				if state[9]>=32:
-					state[9]=0
-					state[8]|=1<<spot
-					state[7]+=1
-					state[2]+=k*15
-					state[10]=140
-			if randf()<p[2]*0.10:
-				power*=3
-				lucky.append(id)
-				if id==1:crit_until=clock+0.34
-			speed+=power*k*(1+p[0]*0.4)
-	speed*=(3 if gold>0 else 1)*(1.55 if state[10]>0 else 1)/(1+0.62*(players.size()-1))
-	
-	var damage = min(state[1],speed/10)
-	state[2]+=damage
-	state[1]-=damage
-	if state[1]<=0:
-		state[0]+=1
-		state[8]=0
-		state[9]=0
-		state[1]=hp(n+1) if n<99 else 0
-		save()
-	if tick%50==0: save()
+		var load_now=packs.get(id,0.0)
+		if load_now>0 and at_scale(players[id].p):
+			var part=minf(load_now,maxf(capacity()*.14,4))
+			packs[id]=load_now-part
+			var cash=part*value()
+			s.money+=cash
+			tally[id]=tally.get(id,0.0)+cash
+			pour.rpc(id)
+			if packs[id]<=.01:
+				packs[id]=0.0
+				paid.rpc(id,tally[id])
+				tally[id]=0.0
+				save()
+	run_bots(dt)
+	if not s.clean and cheese.eaten()>.94:
+		s.clean=true
+		var bonus=cheese.total*value()*.35
+		s.money+=bonus
+		polished.rpc(bonus)
+
+@rpc("authority","call_local","unreliable")
+func pour(id):
+	if players.has(id):fx.suck(players[id].p+Vector3.UP*1.8,func():return HOPPER+Vector3.UP*5.2,3,cheese.spec(s.loaf)[6])
+
+@rpc("authority","call_local","reliable")
+func polished(bonus):
+	s.clean=true
+	cheese.field.fill(0)
+	cheese.left=0
+	cheese.mark_all()
+	for i in loot.list.size():if loot.list[i].mode==loot.BURIED:loot.set_mode(i,loot.LOOSE)
+	fx.confetti(Vector3(0,8,0))
+	sfx.play("fanfare",null,1.2,0)
+	say("RATZEPUTZ! Der ganze Laib ist weg.  +%s"%fmt(bonus),"ffd84a")
+
+func run_bots(dt):
+	for i in 5:
+		for u in s.bots[i]:
+			var key=i*8+u
+			bot_clock[key]=bot_clock.get(key,randf()*BOTS[i][2])-dt
+			if bot_clock[key]>0:continue
+			bot_clock[key]=BOTS[i][2]
+			var a=i*2.4+u*1.3+s.time*.045
+			var dir=Vector3(sin(a),0,cos(a))
+			var hit=null
+			for tries in 3:
+				hit=cheese.ray(dir*(cheese.R*1.45+3)+Vector3.UP*randf_range(.6,cheese.H-.8),-dir,cheese.R*2.9)
+				if hit!=null:break
+			if hit==null:continue
+			var gone=cheese.carve(hit-dir*.3,BOTS[i][1])
+			if online:crumbled.rpc(hit-dir*.3,BOTS[i][1])
+			s.money+=gone*value()
+			bot_bite.rpc(key,hit)
+			loot.uncover(hit,BOTS[i][1])
+
+@rpc("authority","call_local","unreliable")
+func bot_bite(key,p):
+	if bots.has(key):
+		bots[key].goal=p
+		bots[key].chomp=1.0
+	fx.burst(p,cheese.spec(s.loaf)[6],5,5)
+	sfx.play("bite",p,1.4,-14)
+
+func show_bots(dt):
+	for i in 5:
+		for u in s.bots[i]:
+			var key=i*8+u
+			if not bots.has(key):
+				var n=factory.asset(self,"Bot"+str(i))
+				n.scale=Vector3.ONE*(.75+i*.08)
+				n.position=World.HUB+Vector3(0,1,-12)
+				bots[key]={"node":n,"goal":Vector3(sin(key),0,cos(key))*(cheese.R+4),"chomp":0.0}
+			var b=bots[key]
+			var out=Vector3(b.goal.x,0,b.goal.z).normalized()
+			var want=b.goal+out*2.0
+			want.y=maxf(.85,b.goal.y-.3) if i==2 or b.goal.y>2.5 else .75
+			b.chomp=maxf(0,b.chomp-dt*3)
+			b.node.position=b.node.position.lerp(want-out*b.chomp*.9+Vector3.UP*.1*sin(clock*14+key),1-exp(-dt*2.6))
+			b.node.rotation.y=lerp_angle(b.node.rotation.y,atan2(-out.x,-out.z),1-exp(-dt*5))
+	for key in bots.keys():
+		if key%8>=s.bots[key/8]:
+			bots[key].node.queue_free()
+			bots.erase(key)
 
 func _process(dt):
 	clock+=dt
-	timer+=dt
-	ping-=dt
-	message_time-=dt
-	if chosen and state[6]&(1<<chosen):
-		select_loadout(chosen)
-		chosen=0
-	if page in [0,1,3] and not at_base(pos):show_menu(-1)
-	for j in range(particles.size()-1,-1,-1):
-		var item=particles[j]
-		item[1].y-=16*dt
-		item[0].position+=item[1]*dt
-		item[0].rotate_x(dt*9)
-		if clock-item[2]>0.75 or item[0].position.y<pantry.ground(item[0].position):
-			item[0].queue_free()
-			particles.remove_at(j)
-	for rotor in get_tree().get_nodes_in_group("RotorZ"):rotor.rotate_z(dt*10)
-	for rotor in get_tree().get_nodes_in_group("RotorX"):rotor.rotate_x(dt*10)
-	for jaw in get_tree().get_nodes_in_group("Jaw"):jaw.rotation.x=sin(clock*12)*0.18
-	for w in get_tree().get_nodes_in_group("Tire"):
-		if w.get_parent().get_meta("rolling",true):w.rotate_x(dt*6)
-	for i in 3:
-		var c=caches[i]
-		c.visible=state[0]<100 and not state[8]&(1<<i)
-		c.position=pocket(i)+Vector3.UP*min(1.75,radius()*0.43)
-		c.rotation.y=atan2(c.position.x,c.position.z)
-		c.scale=Vector3.ONE*min(1.0,radius()*0.32)
-		c.get_node("Gem").rotation.y=clock*2
-		c.get_node("Gem").position.y=sin(clock*3)*0.14
-	if previous_finds!=state[7]:
-		if previous_finds>=0 and previous_finds<state[7]:
-			burst(pos+Vector3.UP*2,"5affdf",16)
-			say("Kern gefunden!   +1 Talentpunkt   •   14 s Turboschub")
-		previous_finds=state[7]
-	ring.visible=race_time>0
-	ring.position=gate_pos()+Vector3.UP*1.71
-	ring.rotation.y=race_angles+race_stage*0.96+PI/2
-	ring.rotation.z=clock
-	race_label.position=Vector3(0,2.4,0).rotated(Vector3.FORWARD,clock)
-	race_label.text="Sprint   %d / 3"%(race_stage+1)
-	pantry.floor_mat.set_shader_parameter("radius",radius())
-	for i in pantry.deposits.size():pantry.deposits[i].visible=not (depleted & (1<<i))
-	visor.queue_redraw()
-	var d = Vector3.ZERO
-	var biting = page<0 and not visor.chart and not visor.help and (Input.is_key_pressed(KEY_SPACE) or (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
-	if page<0 and not visor.chart and not visor.help:
-		d=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized().rotated(Vector3.UP,yaw)
-		walk_time+=dt*min(1.0,d.length())
-		pos+=d*min(dt,0.12)*(24 if tool>=7 else 10)*(1+state[4][3]*0.12)
-		if d.length()>0: angle=atan2(d.x,d.z)
-	pos+=knock*dt
-	knock=knock.move_toward(Vector3.ZERO,dt*62)
-	if pos.length()<0.01:pos=Vector3.BACK
-	pos.y=0
-	pos=pantry.resolve(pos,1.3 if tool>=7 else 0.63)
-	if state[0]<100:pos=pos.normalized()*max(pos.length(),radius()+(2.2 if tool>=7 else 0.94))
-	if biting:
-		var ore=ore_near(pos)
-		if ore>=0:
-			if tick%3==0 and particles.size()<12:burst(pantry.deposits[ore].position+Vector3.UP*2,"ffb131",5)
-			var to=pantry.deposits[ore].position-pos
-			angle=atan2(to.x,to.z)
-		elif pos.length()<radius()+5:angle=atan2(-pos.x,-pos.z)
-	while timer>=0.1:
-		timer-=0.1
-		tick+=1
-		if guest:
-			if linked: motion.rpc_id(1,pos,angle,biting,ping>0,tool,d.length()>0)
-		else:
-			players[1]=[pos,angle,biting,ping>0,0,tool,d.length()>0]
-			sprint_event()
-			freight()
-			simulate()
-			if online: sync.rpc(snapshot(),players,gold,speed,[race_time,race_stage,race_angles,depleted,cargo,lucky])
-		if biting and pos.length()<=radius()+(4.2 if tool>=7 else 3) and tick%3==0 and state[0]<100:
-			burst(pos.normalized()*radius()+Vector3.UP*1.35,"ffbb31",4)
-			crunch.pitch_scale=randf_range(0.9,1.2)
-			if DisplayServer.get_name()!="headless":crunch.play()
-		refresh()
-	for id in models.keys():
-		if not players.has(id):
-			models[id].queue_free()
-			models.erase(id)
-			axes.erase(id)
-			limbs.erase(id)
-			rank_by_id.erase(id)
-	for id in players:
-		var v=players[id]
-		if not models.has(id):
-			var rig=Node3D.new()
-			add_child(rig)
-			models[id]=rig
-			rig.position=v[0]
-			var mouse=model("Mouse"+str(v[4]))
-			mouse.reparent(rig,false)
-			mouse.name="Pilot"
-			pantry.pack(mouse)
-			limbs[id]=preload("res://MouseMotion.gd").new()
-			limbs[id].bind(mouse)
-			var mitt=factory.asset(rig,"Glove",Vector3(0.7,1,0.6))
-			mitt.name="Glove"
-		var m=models[id]
-		var own=linked and id==multiplayer.get_unique_id()
-		var t=tool if own else v[5]
-		var pilot=m.get_node("Pilot")
-		var rank=4 if state[0]==100 else (3 if state[7]>=60 else (2 if state[7]>=25 else (1 if state[7]>=5 else 0)))
-		if rank_by_id.get(id,-1)!=rank:
-			rank_by_id[id]=rank
-			if pilot.has_node("Hat"):
-				var hat=pilot.get_node("Hat")
-				pilot.remove_child(hat)
-				hat.queue_free()
-			if rank:factory.hat(pilot,rank)
-		if axes.get(id,-1)!=t:
-			for key in ["Kart","Pilot/Hand"]:
-				if m.has_node(key):
-					var old=m.get_node(key)
-					old.get_parent().remove_child(old)
-					old.queue_free()
-			axes[id]=t
-			if t>=7:factory.vehicle(m,t-7)
-			elif t:factory.gear(pilot,t)
-		var phase=clock*11+id%10
-		var active=v[2]
-		limbs[id].pose(phase,v[6],active,t>=7,t>0)
-		m.position=pos if own else m.position.lerp(v[0],min(1,dt*15))
-		m.rotation.y=lerp_angle(m.rotation.y,angle if own else v[1],1-exp(-20*dt))
-		if t>=7:
-			var kart=m.get_node("Kart")
-			kart.set_meta("rolling",v[6])
-			kart.rotation.z=0.034*sin(phase) if v[6] else 0.0
-			kart.rotation.x=0.035*sin(phase*2) if active else 0.0
-		var step=abs(sin(phase)) if v[6] else 0.0
-		if v[3] and not m.get_meta("jumping",false):m.set_meta("jump_start",clock)
-		m.set_meta("jumping",v[3])
-		var jump=sin(clamp(ping/0.55,0,1)*PI) if own else sin(clamp((clock-m.get_meta("jump_start",-5.0))/0.55,0,1)*PI)
-		m.position.y=pantry.ground(m.position)+jump*1.35
-		m.visible=not (own and eyes and t<7)
-		pilot.position.y=(1.03 if t>=7 else 0.0)+step*(0.055 if t>=7 else 0.18)+0.03*sin(clock*4)
-		pilot.rotation.x=(0.16+sin(phase*1.8)*0.16) if active else step*0.09
-		pilot.rotation.z=sin(phase)*step*0.1
-		pilot.scale.y=1.0+0.035*sin(phase*2)*step
-		if pilot.has_node("Hand"):
-			pilot.get_node("Hand").rotation.x=0.45+sin(phase*1.8)*1.13 if active else 0.19+step*0.4
-		var glove=m.get_node("Glove")
-		var elapsed=clock-gesture.get(id,[-5,false])[0]
-		glove.visible=elapsed<0.39
-		if glove.visible:
-			var extension=sin(elapsed*PI/0.39)
-			glove.position=Vector3(0.64,1.3,0.8+1.6*extension)
-			glove.scale=Vector3.ONE*(1.55 if gesture[id][1] else 1.0)
-
-	$Cheese.visible=state[0]<100
-	$Cheese.scale=Vector3.ONE*max(0.001,radius()/10)
-	for i in 10:
-		var bot=bots[i]
-		bot.visible=state[3][i]>0 and state[0]<100
-		var a=clock*0.32+i*TAU/10
-		bot.position=Vector3(sin(a)*(radius()+1.4),(3.0 if i==2 else (0.9 if i<5 else 0.0))+0.13*sin(clock*12),cos(a)*(radius()+1.4))
-		bot.rotation.y=a+PI
-	camera_move(biting)
-
-func camera_move(active):
-	var h=pantry.ground(pos)
-	var hero=pos+Vector3.UP*(h+2.0+sin(clamp(ping/0.55,0,1)*PI)*1.35)
-	var first=eyes and tool<7
-	var facing=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
-	var behind=facing.z
-	var cam=$Camera
-	cam.global_basis=facing
-	if first:
-		cam.position=hero+Vector3.UP*0.065*sin(walk_time*11)
-	else:
-		var distance=9.0 if tool>=7 else 7.4
-		var focus=hero+Vector3.UP*(1.55 if tool>=7 else 0.94)
-		for j in 16:
-			var sample=focus+behind*distance*(j+1)/16
-			var flat=Vector3(sample.x,0,sample.z)
-			if (flat.length()<radius()+0.55 and sample.y<radius()*0.8) or pantry.resolve(flat,0.22).distance_to(flat)>0.01 or sample.y<pantry.ground(flat)+0.4:
-				distance=max(0.35,distance*j/16)
-				break
-		cam.position=focus+behind*distance
-		if models.has(multiplayer.get_unique_id()) and distance<1.6:models[multiplayer.get_unique_id()].hide()
-	if held_id!=tool:
-		if held_mesh:held_mesh.queue_free()
-		held_id=tool
-		held_mesh=factory.asset(cam,"Hand")
-		if tool>0 and tool<7:
-			var gear=factory.gear(held_mesh,tool)
-			gear.position=Vector3.ZERO
-			gear.rotation=Vector3(-0.12,[0.0,1.47,1.38,-1.23,2.52,-1.21,0.6][tool],0.26)
-	held_mesh.visible=first
-	held_mesh.scale=Vector3.ONE*0.36
-	held_mesh.position=Vector3(0.52,-0.36+sin(walk_time*10)*0.018,-0.79)
-	held_mesh.rotation.x=-0.22-(0.64+sin(clock*18)*0.68 if active else 0.0)
-
-func station_near(p):
-	for i in pantry.station_pos.size():
-		if p.distance_to(pantry.station_pos[i])<=7.9:return i
-	return -1
-
-func ore_near(p):
-	for i in pantry.deposits.size():
-		if depleted&(1<<i):continue
-		var v=pantry.deposits[i].position
-		if Vector2(v.x-p.x,v.z-p.z).length()<=4.3:return i
-	return -1
-
-func freight():
-	if tick%1800==0:
-		depleted=0
-		ore_timer.clear()
-	for id in players:
-		var u=players[id]
-		var load_count=cargo.get(id,0)
-		if at_base(u[0]) and load_count>0:
-			state[2]+=load_count*50*pow(1.21,state[0])
-			cargo[id]=0
-			if id==1:say("%d Proben verkauft"%load_count)
+	throw_lock-=dt
+	sniff_wait-=dt
+	hint_time-=dt
+	var spin=dt*13
+	for n in get_tree().get_nodes_in_group("RotorZ"):n.rotate_z(spin)
+	for n in get_tree().get_nodes_in_group("RotorX"):n.rotate_x(spin)
+	for n in get_tree().get_nodes_in_group("RotorY"):n.rotate_y(spin)
+	for n in get_tree().get_nodes_in_group("Jaw"):n.rotation.x=absf(sin(clock*9))*.3
+	show_bots(dt)
+	pantry.dial.rotation.z=lerpf(pantry.dial.rotation.z,-1.9+3.8*clampf(log(1+s.money)/14.0,0,1)+.05*sin(clock*3),dt*4)
+	if not playing:
+		title_camera()
+		return
+	var id=me()
+	if linked:
+		var f=int(hero.moving)|int(hero.biting)<<1|int(hero.body.is_on_floor() and hero.tumble<=0)<<2|int(hero.climbing)<<3|int(hero.tumble>0)<<4|int(hero.dance)<<5
+		if not s.tools&(1<<tool):tool=0
+		players[id]={"p":hero.pos(),"y":hero.facing,"h":hero.pitch,"f":f,"t":tool}
+		if not profiles.has(id):profiles[id]=[opts.name,opts.fur,opts.hat]
+	beat+=dt
+	if beat>=.07:
+		beat=fmod(beat,.07)
+		if guest and linked:
+			var u=players[id]
+			motion.rpc_id(1,u.p,u.y,u.h,u.f,u.t)
+		elif online:
+			var who=[]
+			for k in players:
+				var u=players[k]
+				who.append([k,u.p,u.y,u.h,u.f,u.t])
+			sync.rpc(who,loot.moving(),packs,s,cat.state())
+	if not guest:
+		tick+=dt
+		while tick>=.1:
+			tick-=.1
+			host_step(.1)
+		save_timer+=dt
+		if save_timer>30:
+			save_timer=0
 			save()
-		if not u[2] or load_count>=cargo_limit():continue
-		var i=ore_near(u[0])
-		if i<0:continue
-		ore_timer[i]=ore_timer.get(i,0)+POWER[u[5]]
-		if ore_timer[i]>=9:
-			cargo[id]=load_count+1
-			depleted|=1<<i
-			ore_timer.erase(i)
+	animate(dt)
 
-func _unhandled_input(e):
-	if e is InputEventMouseButton and e.pressed and page<0:
-		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	if e is InputEventMouseMotion and page<0 and not visor.chart and not visor.help and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-		yaw-=e.relative.x*0.003
-		pitch=clamp(pitch-e.relative.y*0.003,-1.12,1.04)
-	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode==KEY_ESCAPE:
-			if page>=0:show_menu(-1)
-			elif visor.chart or visor.help:
-				visor.chart=false
-				visor.help=false
-			else:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-			return
-		if page==2:return
-		if e.keycode==KEY_TAB:
-			visor.chart=false
-			visor.help=false
-			show_menu(2)
-		if e.keycode==KEY_N:
-			muted=not muted
-			AudioServer.set_bus_mute(0,muted)
-			say("Ton aus" if muted else "Ton an")
-		if e.keycode==KEY_M and page<0:
-			visor.chart=not visor.chart
-			visor.help=false
-		if e.keycode==KEY_H and page<0:
-			visor.help=not visor.help
-			visor.chart=false
-		if visor.chart or visor.help:return
-		if e.keycode==KEY_V:eyes=not eyes
-		if e.keycode==KEY_SHIFT and page<0:
-			if guest and linked:power.rpc_id(1)
-			elif not guest:power()
-		if e.keycode==KEY_Q and page<0:cycle()
-		if e.keycode==KEY_X and page<0:toggle_ride()
-		if e.keycode in [KEY_R,KEY_G] and page<0:
-			if guest and linked:smack.rpc_id(1,e.keycode==KEY_G)
-			elif not guest:smack(e.keycode==KEY_G)
-		if e.keycode==KEY_E:
-			if station_near(pos)>0:
-				pos=BASE
-				yaw=0.48
-				pitch=-0.08
-			else:show_menu(3)
-		if e.keycode==KEY_B:show_menu(0)
-		if e.keycode==KEY_T:show_menu(1)
-		if e.keycode==KEY_F:
-			ping=0.55
-			crunch.pitch_scale=2
-			if DisplayServer.get_name()!="headless":crunch.play()
+func title_camera():
+	var a=clock*.07+.6
+	var r=cheese.R+34
+	$Camera.position=Vector3(sin(a)*r,cheese.H+9+3*sin(clock*.2),cos(a)*r)
+	$Camera.look_at(Vector3(0,cheese.H*.42,0)-$Camera.global_basis.x*9)
 
-func style(color):
-	var s=StyleBoxFlat.new()
-	s.set_corner_radius_all(10)
-	match color:
-		"ffebbb":
-			s.bg_color=Color("2a1c1af7")
-			s.set_corner_radius_all(24)
-			s.shadow_size=12
-			s.shadow_offset=Vector2(0,5)
-			s.shadow_color=Color("190f0c55")
-		"ffcb39","ffdb62":
-			s.bg_color=Color(color)
-			s.border_color=Color("bb6f22")
-			s.border_width_bottom=3
-		"e8ddc6":s.bg_color=Color("ffffff0b")
-		"chosen":s.bg_color=Color("ffcc5033")
-		"hover":s.bg_color=Color("ffffff19")
-		_:s.bg_color=Color.TRANSPARENT
-	return s
+func drop_rig(id):
+	if rigs.has(id):
+		rigs[id].node.queue_free()
+		rigs.erase(id)
 
-func widget(parent,text,x,y,w,h,action=null,color="fff8dc",font=19):
-	var b=Button.new()
-	parent.add_child(b)
-	b.position=Vector2(x,y)
-	b.size=Vector2(w,h)
-	b.text=text
-	b.focus_mode=Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size",font)
-	var primary=color=="ffcb39"
-	for kind in ["normal","hover","pressed","disabled"]:
-		var ink="362015" if primary else "fff7e2"
-		var fill=color
-		if kind=="disabled":
-			ink="c5b5a6"
-			fill="e8ddc6"
-		elif kind!="normal":fill="ffdb62" if primary else "hover"
-		b.add_theme_color_override("font_"+("color" if kind=="normal" else kind+"_color"),Color(ink))
-		b.add_theme_stylebox_override(kind,style(fill))
-	if action: b.pressed.connect(action)
-	else: b.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	return b
+func rig_hit(id):if rigs.has(id):rigs[id].anim.hit()
 
-func build_ui():
-	add_child(ui)
-	visor.g=self
-	visor.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	visor.size=Vector2(1280,720)
-	ui.add_child(visor)
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	tip=Label.new()
-	ui.add_child(tip)
-	tip.hide()
-	menu.theme=Theme.new()
-	menu.theme.default_font=visor.FONT
-	ui.add_child(menu)
-	menu.position=Vector2(280,120)
-	menu.size=Vector2(720,455)
-	menu.add_theme_stylebox_override("panel",style("ffebbb"))
-	menu.hide()
-	address=LineEdit.new()
-	address.text="127.0.0.1"
-	address.placeholder_text="IP des Hosts"
-	address.add_theme_stylebox_override("normal",style("hover"))
-	menu.add_child(address)
-	address.position=Vector2(55,203)
-	address.size=Vector2(356,56)
-	address.add_theme_font_size_override("font_size",20)
+func make_rig(id):
+	var look=profiles.get(id,["Maus",0,0])
+	var node=Node3D.new()
+	add_child(node)
+	node.position=players[id].p
+	var body=Node3D.new()
+	node.add_child(body)
+	var mouse=factory.asset(body,"Mouse"+str(look[1]))
+	mouse.scale=Vector3.ONE*.68
+	var anim=preload("res://MouseRig.gd").new()
+	anim.bind(mouse)
+	var pack=factory.asset(anim.hip,"Pack",Vector3(0,.95,-.78))
+	var heap=factory.asset(pack,"Heap",Vector3(0,.42,.02))
+	var glove=factory.asset(node,"Glove")
+	glove.hide()
+	if look[2]:factory.hat(anim.head,look[2])
+	var tag=pantry.label(node,look[0],Vector3(0,2.9,0))
+	tag.pixel_size=.0075
+	tag.visible=id!=me()
+	rigs[id]={"node":node,"body":body,"mouse":mouse,"anim":anim,"pack":pack,"heap":heap,"glove":glove,"tag":tag,"look":look.duplicate(),"tool":-1,"punch":0.0,"spin":0.0}
+	anim.step_cb=func():
+		if players.has(id) and node.position.distance_to(hero.pos())<30:sfx.play("pop",node.position,randf_range(.35,.5),-20)
 
-func show_menu(which):
-	if which in [0,1,3] and not at_base(pos):
-		say("Käufe nur im Mäusebau! Folge dem gelben Pfeil.")
-		return
-	page=which if page!=which else -1
-	menu.visible=page>=0
-	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page>=0 else Input.MOUSE_MODE_CAPTURED
-	address.visible=page==2 and not online
-	for child in menu.get_children():
-		if child!=address: child.queue_free()
-	bench=null
-	upgrades=null
-	if page<0:
-		refresh()
-		return
-	menu.size=Vector2(920,510) if page!=2 else Vector2(720,455)
-	menu.scale=Vector2.ONE*0.92
-	menu.position=(Vector2(1280,720)-menu.size*menu.scale)*0.5
-	if page==2:widget(menu,"Freunde   ·   %d/8"%players.size(),22,18,565,52,null,"fff8dc",25)
-	else:
-		widget(menu,"B   Maschinen",18,16,203,52,show_menu.bind(0),"ffcb39" if page==0 else "fff8dc")
-		widget(menu,"E   Ausrüstung",232,16,210,52,show_menu.bind(3),"ffcb39" if page==3 else "fff8dc")
-		widget(menu,"T   Talente",454,16,202,52,show_menu.bind(1),"ffcb39" if page==1 else "fff8dc")
-		widget(menu,"Schließen",768,16,134,52,show_menu.bind(-1))
-		if page==1:
-			upgrades=Upgrades.new()
-			menu.add_child(upgrades)
-			upgrades.setup(self)
-			refresh()
-			return
-		bench=preload("res://Workbench.gd").new()
-		menu.add_child(bench)
-		bench.setup(self,page)
-		refresh()
-		return
-	widget(menu,"Zurück",600,18,100,52,show_menu.bind(-1))
-	if page==2:
-		if online:
-			widget(menu,"Gast" if guest else "Host   •   UDP 27844",55,112,610,65)
-			widget(menu,"Verbindung trennen",55,205,610,60,leave)
+func animate(dt):
+	for id in rigs.keys():
+		if not players.has(id) or rigs[id].look!=profiles.get(id,rigs[id].look):drop_rig(id)
+	for id in players:
+		if not rigs.has(id):make_rig(id)
+		var r=rigs[id]
+		var u=players[id]
+		var own=id==me()
+		var node=r.node
+		if own or node.position.distance_to(u.p)>14:node.position=u.p
+		else:node.position=node.position.lerp(u.p,1-exp(-dt*13))
+		var carrier=lifted_by(id)
+		if carrier and rigs.has(carrier):node.position=rigs[carrier].node.position+Vector3.UP*2.25
+		node.rotation.y=lerp_angle(node.rotation.y,u.y,1-exp(-dt*18))
+		if r.tool!=u.t:
+			r.tool=u.t
+			for k in ["Kart"]:
+				if node.has_node(k):
+					var old=node.get_node(k)
+					node.remove_child(old)
+					old.queue_free()
+			var hand=r.anim.part["PawR"].get_node_or_null("Hand")
+			if hand:
+				hand.get_parent().remove_child(hand)
+				hand.queue_free()
+			if u.t>=7:factory.vehicle(node,u.t-7)
+			elif u.t:factory.gear(r.anim.part["PawR"],u.t)
+			r.anim.bump(3)
+		var riding=u.t>=7
+		var tumble=u.f&16>0 or carrier!=0
+		var speed=(node.position-r.anim.last_pos).length()/maxf(dt,.001) if u.f&1 else 0.0
+		r.anim.update(dt,{"speed":minf(speed,18),"grounded":u.f&4>0 or carrier!=0,"biting":u.f&2>0 and not riding,"climbing":u.f&8>0,"tumble":tumble,"dance":u.f&32>0,"carry":carry.has(id),"driving":riding,"holding":u.t>0 and not riding and not carry.has(id),"pitch":u.h,"cower":cat.phase==cat.WATCH and not at_home(u.p) and not riding},node.position,node.rotation.y)
+		# Tumbling mice spin around their belly.
+		if tumble and not carrier:
+			r.spin+=dt*11
+			r.body.transform=Transform3D(Basis(Vector3.RIGHT,r.spin)*Basis(Vector3.BACK,r.spin*.4),Vector3.ZERO)
+			r.body.position=Vector3.UP*1.1-r.body.basis*Vector3.UP*1.1
 		else:
-			widget(menu,"Spiel hosten",55,105,610,60,host,"ffcb39")
-			widget(menu,"Beitreten",427,203,238,56,join_game,"chosen")
-			widget(menu,"Der Host speichert den gemeinsamen Fortschritt.",55,300,610,54,null,"fff8dc",16)
-		if state[0]==100 and not guest:
-			widget(menu,"Neue Runde",55,370,610,54,restart)
-		return
-func select_item(i):
-	if page==3 and state[6]&(1<<i):
-		select_loadout(i)
-		show_menu(-1)
-	elif page==0 and Input.is_key_pressed(KEY_SHIFT):purchase(6,i)
-	else:purchase(page,i)
+			r.spin=0
+			r.body.position=r.body.position.lerp(Vector3.UP*(1.0 if riding else 0.0),1-exp(-dt*14))
+			r.body.quaternion=r.body.quaternion.slerp(Quaternion(Vector3.RIGHT,-PI*.5 if carrier else 0.0),1-exp(-dt*12)).normalized()
+		if riding:
+			var kart=node.get_node("Kart")
+			kart.rotation=Vector3(.03*sin(clock*31) if u.f&2 else 0.0,0,.02*sin(clock*17) if u.f&1 else 0.0)
+			for w in kart.find_children("Tire*","MeshInstance3D",true,false):if u.f&1:w.rotate_x(dt*14)
+		# The backpack swells with every bite.
+		var fill=clampf(packs.get(id,0.0)/capacity(),0,1)
+		r.pack.scale=r.pack.scale.lerp(Vector3(.8+.35*fill,.8+.45*fill,.8+.6*fill)*(1+.08*s.ups[0]),1-exp(-dt*9))
+		r.heap.visible=fill>.12
+		r.heap.scale=Vector3.ONE*(.5+1.0*fill)
+		r.punch=maxf(0,r.punch-dt)
+		r.glove.visible=r.punch>0
+		if r.punch>0:
+			var reach=sin((.36-r.punch)/.36*PI)
+			r.glove.position=Vector3(.2,1.5,.6+2.6*reach)
+			r.glove.scale=Vector3.ONE*(.7+.6*reach)
+		node.visible=not own or hero.outside_view() or r.punch>0
+		if own:r.body.visible=hero.outside_view() and hero.zoom>1.3
+		if carry.has(id) and carry[id]>=0 and carry[id]<loot.list.size():
+			var it=loot.list[carry[id]]
+			var long=it.kind in ["needle","spoon"]
+			var up=2.25+.06*sin(clock*9)
+			if own and not hero.outside_view():
+				it.node.position=hero.cam.global_position+Vector3.UP*(.72 if not long else .5)-hero.cam.global_basis.z*(1.7 if not long else 1.1)
+				if long:it.node.position=node.position+Vector3.UP*2.1-Vector3(sin(node.rotation.y+PI),0,cos(node.rotation.y+PI))*.6
+			else:it.node.position=node.position+Vector3.UP*up
+			it.node.rotation=Vector3(PI*.5 if long else 0.0,node.rotation.y+(0.0 if long else 0.3),0)
 
-func refund():
-	if guest:
-		say("Nur der Host kann die Talente zurücksetzen.")
-		return
-	var prompt=ConfirmationDialog.new()
-	prompt.dialog_text="Alle Talente der Bande zurücksetzen und Punkte erstatten?"
-	menu.add_child(prompt)
-	prompt.confirmed.connect(func():purchase(4,0))
-	prompt.popup_centered()
-
-func restart():
-	state=fresh()
-	depleted=0
-	cargo.clear()
-	ore_timer.clear()
-	race_time=0
-	gold=0
-	tool=0
-	last_hand=0
-	preferred_kart=0
-	chosen=0
-	save()
-	show_menu(-1)
-
-func fmt(v):
-	var i=0
-	while v>=1000 and i<5:
-		v/=1000.0
-		i+=1
-	return ("%.1f"%v)+[""," K"," Mio"," Mrd"," Bio"," Brd"][i]
-
-func refresh():
-	var new_zone=min(4,int(state[0]/20))
-	if zone!=new_zone:
-		zone=new_zone
-		for mat in rind:mat.albedo_color=Color("ffbf27")*Color(COLORS[zone])
-	if state[0]==100 and not result:
-		result=true
-		burst(pos+Vector3.UP*4,"ffd84a",90)
-		burst(pos+Vector3.UP*3,"ff82bc",70)
-	elif state[0]<100:result=false
-	tip.text="Tab   /   Bande     •     Esc   /   Zurück"
-	if target(pos)>=0:tip.text="Kristallader    •    Leertaste halten    •    %d %% freigelegt"%int(state[9]*100/32)
-	if state[7]==1 and not (state[6]&2) and not at_base(pos):tip.text="Erster Kern! Im Mäusebau wartet die Spitzhacke für 12 Krümel."
-	if state[10]>0:tip.text="Kernturbo ×1,55   •   %d s"%ceil(state[10]/10.0)
-	if gold>0:tip.text="Goldrausch   ×3    •    %d s"%ceil(gold/10.0)
-	if at_base(pos):tip.text="Mäusebau    •    E Ausrüstung    •    B Maschinen    •    T Talente"
-	if race_time>0 and not at_base(pos):
-		var to_gate=(gate_pos()-pos).rotated(Vector3.UP,-yaw)
-		var heading=["↑","↗","→","↘","↓","↙","←","↖"][posmod(roundi(atan2(to_gate.x,-to_gate.z)*4/PI),8)]
-		tip.text="Goldsprint   •   Durch Tor %d / 3 laufen   •   %s %d m   •   %d s"%[race_stage+1,heading,ceil(to_gate.length()),ceil(race_time/10.0)]
-	if page==2:tip.text="UDP 27844     /     Esc zum Schließen"
-	if page==0:tip.text="Shift halten für maximalen Ausbau"
-	if page==3:tip.text="Q   Handwerkzeug wechseln      X   Ein- und aussteigen"
-	if message_time>0:tip.text=notice
-	if state[0]>=100:tip.text="Geschafft! 100 Schichten abgebaut. Neue Runde unter Tab · Freunde."
-	if not linked:tip.text="Verbinde …"
-	if page==1:
-		tip.text="Jede Schicht bringt 6 Punkte. Jeder Kristallkern bringt einen weiteren Punkt."
-		upgrades.update_rows()
-	visor.queue_redraw()
-	if bench:bench.update_prices()
+func objective():
+	if hero.tumble>0:return "Huiiii!"
+	var c=carry.get(me())
+	if has_needle(me()):return "Schlepp die Nadel zur Krümelwaage!"
+	if c!=null and c>=0 and loot.list[c].kind=="bomb":return "Wirf die Chilibombe auf den Käse!"
+	if c!=null and c<0:return "Linksklick wirft deinen Freund."
+	if c!=null:return "Ab damit zur Krümelwaage!"
+	if can_advance():return "Weiterknabbern oder im Mäusebau den nächsten Laib holen."
+	for it in loot.list:if it.kind=="needle" and it.mode in [loot.LOOSE,loot.HELD]:return "Die Nadel liegt frei! Bringt sie zur Krümelwaage."
+	if packs.get(me(),0.0)>=capacity()-.5:return "Rucksack voll! Leere ihn an der Krümelwaage."
+	if s.tools==1:
+		if s.money>=TOOLS[1][3]:return "Kauf im Mäusebau die Spitzhacke."
+		if packs.get(me(),0.0)<30:return "Lauf zum Käse und knabber dich hinein."
+		return "Bring deine Krümel zur Krümelwaage."
+	if s.needle:return "Verputzt noch %d %% für den nächsten Laib."%ceili((QUOTA-cheese.eaten())*100/.94)
+	return "Findet die goldene Nadel im Käse."

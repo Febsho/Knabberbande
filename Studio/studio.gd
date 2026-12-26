@@ -1,138 +1,169 @@
+extends SceneTree
+# Stages the current game for screenshots. Started by render.sh, one process per scene group.
+var m
+var out=""
 
-func shot(key):
-	await get_tree().process_frame
+func shot(n):
+	# Rendering is off while the scene plays. This needs --fixed-fps and no GPU particles.
+	RenderingServer.render_loop_enabled=true
+	for i in 4:await process_frame
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("user://"+key+".png")
+	root.get_texture().get_image().save_png(out+"/"+n+".png")
+	RenderingServer.render_loop_enabled=false
 
-func caption(layer,msg,x,y,w,font,c):
-	var l=Label.new()
-	layer.add_child(l)
-	l.text=msg
-	l.position=Vector2(x-w/2.0,y)
-	l.size=Vector2(w,36)
-	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size",font)
-	l.add_theme_color_override("font_color",Color(c))
+func run(n):for i in n:await process_frame
 
-func photo():
-	set_process(false)
-	music.stop()
-	state=fresh()
-	pos=BASE
-	players[1]=[pos,0,false,false,0,0,false]
-	state[0]=42
-	state[1]=hp(42)*0.84
-	state[7]=74
-	for i in [0,0,0,1,1,2,2,3,3,3,4,5,5,5]:buy(1,i)
-	show_menu(1)
-	refresh()
-	await shot("Talente")
-	ui.hide()
-	ring.hide()
-	for b in bots:b.hide()
-	for i in 3:
-		caches[i].position=pocket(i)+Vector3.UP*1.7
-		caches[i].rotation.y=atan2(caches[i].position.x,caches[i].position.z)
-	var cam=$Camera
-	$Cheese.scale=Vector3.ONE*radius()/10
-	cam.position=Vector3(42,43,94)
-	cam.look_at(Vector3(0,2,4))
-	await shot("Insel")
-	cam.position=BASE+Vector3(-6,4.7,10)
-	cam.look_at(BASE+Vector3(0,1.97,-0.5))
-	await shot("Bastelbau")
-	for child in get_children():
-		if child is Node3D and child!=cam and child!=$Sun:child.hide()
-	cam.environment.background_mode=Environment.BG_COLOR
-	cam.environment.fog_enabled=false
-	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-	cam.size=10
-	cam.rotation=Vector3.ZERO
-	cam.position=Vector3(0,0,20)
-	cam.environment.ambient_light_energy=0.58
-	$Sun.rotation_degrees=Vector3(-41,-33,0)
-	$Sun.light_energy=0.98
-	var names=["Maeuse","Werkzeuge","Fahrzeuge","Maschinen","Bohrkart","Werkzeugdetails"]
-	for page_id in 6:
-		var col=["fee7bd","d7f0e2","d6eafa","f3e5ff","ffe1b4","eadcf6"][page_id]
-		cam.environment.background_color=Color(col)
-		var stage=factory.pivot(self)
-		var layer=CanvasLayer.new()
-		add_child(layer)
-		if page_id!=4:
-			caption(layer,["DIE KNABBERBANDE","HANDWERKZEUGE","FAHRZEUGE","AUTOMATISCHE MASCHINEN","","WERKZEUGE IM DETAIL"][page_id],640,13,1160,32,"3e2e48")
-		var n=[8,6,5,10,1,6][page_id]
-		var columns=[4,3,3,5,1,3][page_id]
-		for i in n:
-			var row=int(i/columns)
-			var count=min(columns,n-row*columns)
-			var cx=640+(i%columns-(count-1)*0.5)*(1240.0/columns)
-			var x=(cx-640)/72.0
-			var y=(360-291-318*row)/72.0
-			var root=factory.pivot(stage,x,y,0)
-			root.rotation.x=0.23
-			var rig=factory.pivot(root)
-			rig.rotation.y=0.46 if i%2==0 else -0.46
-			var label=""
-			var r=1.42
-			if page_id==5:
-				var hand=factory.gear(rig,i+1)
-				hand.position=Vector3(-0.74,0.63,0)
-				hand.rotation=Vector3(0,[1.55,1.30,-1.25,0.66,-1.16,0.25][i],-0.44)
-				rig.rotation.y=0.0
-				rig.scale=Vector3.ONE*1.22
-				label=TOOLS[i+1]
-				r=1.86
-			elif page_id==0 or page_id==1:
-				var m=model("Mouse"+str(i))
-				m.reparent(rig,false)
-				if page_id==0:
-					if row:factory.hat(m,i-3)
-					label=["Zimt","Nebel","Karamell","Vanille","Bauhelm","Kochmütze","Zylinder","Krone"][i]
-					rig.scale=Vector3.ONE*0.79
-				else:
-					var gear_node=factory.gear(m,i+1)
-					gear_node.rotation.z=-0.52
-					rig.rotation.y=0.33
-					if i in [0,1,4]:gear_node.rotation.y=0.86
-					rig.position.x=-0.55
-					label=TOOLS[i+1]
-					rig.scale=Vector3.ONE*0.92
-					r=1.8
-			elif page_id==2 or page_id==4:
-				var k=i if page_id==2 else 0
-				factory.vehicle(rig,k)
-				var m=model("Mouse"+str(i))
-				m.reparent(rig,false)
-				m.position.y=1.03
-				if page_id==4 or i>0:factory.hat(m,1 if page_id==4 else i)
-				rig.rotation.y=0.81
-				rig.scale=Vector3.ONE*0.60
-				rig.position.x=-0.35
-				r=1.94
-				label=TOOLS[k+7]
-				if page_id==4:
-					root.position=Vector3(-0.75,-3.75,0)
-					root.scale=Vector3.ONE*2.70
-					r=2.2
-			else:
-				var b=bots[i]
-				b.reparent(rig,false)
-				b.show()
-				if i<5:
-					b.position.y=0.91 if i!=2 else 1.41
-					rig.scale=Vector3.ONE*1.05
-				else:
-					b.scale=Vector3.ONE*0.74
-					rig.rotation.y=0.69
-					rig.position.x=-0.45
-				label=MACHINES[i]
-				r=1.55
-			factory.tube(root,"c7a472",0,-0.12,0,r,0.2)
-			factory.tube(root,"fff8e4",0,-0.018,0,r,0.12)
-			if page_id!=4:caption(layer,label,cx,334+318*row,246,21,"392842")
-		await shot(names[page_id])
-		stage.queue_free()
-		layer.queue_free()
-		await get_tree().process_frame
-	get_tree().quit()
+func icons():
+	RenderingServer.render_loop_enabled=true
+	root.disable_3d=true
+	while not m.icons.queue.is_empty() or m.icons.state:await process_frame
+	await run(3)
+	root.disable_3d=false
+	RenderingServer.render_loop_enabled=false
+
+func pal(id,name,fur,hat,p,y,f=4,t=0):
+	m.profiles[id]=[name,fur,hat]
+	m.players[id]={"p":p,"y":y,"h":0.0,"f":f,"t":t}
+
+func still():m.autopilot={"wish":Vector3.ZERO,"climb":false,"bite":false}
+
+func view(at,to):
+	m.get_node("Camera").position=at
+	m.get_node("Camera").look_at(to)
+	m.get_node("Camera").make_current()
+
+func _initialize():
+	var args=OS.get_cmdline_user_args()
+	out=args[0]
+	m=load("res://Main.tscn").instantiate()
+	m.path="user://studio-%s.save"%args[1]
+	m.opts_path="user://studio-%s.cfg"%args[1]
+	root.add_child(m)
+	await run(2)
+	RenderingServer.render_loop_enabled=false
+	await call(args[1])
+	m.played=false
+	m.cheese.finish()
+	quit()
+
+func title():
+	m.s.loaf=1
+	m.start_loaf()
+	await icons()
+	await shot("Titel")
+
+func graben():
+	m.s.loaf=1
+	m.s.tools=7
+	m.s.ups[0]=2
+	m.start_loaf()
+	m.enter()
+	await icons()
+	m.tool=1
+	m.hero.place(Vector3(0,.2,28),0)
+	m.hero.pitch=-.05
+	m.autopilot={"wish":Vector3.FORWARD,"climb":false,"bite":true}
+	await run(420)
+	await shot("Tunnel")
+	m.hero.yaw=.9
+	await run(60)
+	m.sniff()
+	await run(8)
+	await shot("Schnueffeln")
+	m.hero.third=true
+	still()
+	m.hero.place(Vector3(-9,.2,24),.35)
+	pal(2,"Fips",1,5,Vector3(-6,0,19),2.8,2|4,2)
+	pal(3,"Krümel",6,6,Vector3(-13,0,20),2.9,2|4,0)
+	await run(50)
+	await shot("Bande")
+
+func katze():
+	m.s.tools=3
+	m.s.loaf=3
+	m.start_loaf()
+	m.enter()
+	await icons()
+	m.hero.third=true
+	still()
+	m.hero.place(Vector3(3,.2,34),0)
+	m.hero.pitch=.02
+	m.cat.enter(1)
+	m.cat.left=.5
+	m.cat.heading=PI+.42
+	pal(2,"Fips",1,8,Vector3(-3,0,27),0,4)
+	await run(260)
+	m.autopilot.wish=Vector3.RIGHT*.2
+	m.slam(m.hero.pos()+Vector3(-9,0,-12))
+	await run(74)
+	await shot("Katze")
+
+func freunde():
+	m.enter()
+	await icons()
+	still()
+	m.hero.place(Vector3(0,.2,40))
+	m.shop.hide_all()
+	pal(2,"Fips",1,5,Vector3(-2.2,0,49),PI*.95,4|32)
+	pal(3,"Krümel",3,10,Vector3(.6,0,48.6),PI,4)
+	pal(4,"Rosi",5,7,Vector3(.6,2,48.6),PI,4)
+	pal(5,"Bert",2,12,Vector3(3.2,0,49.2),PI*1.05,4|32)
+	pal(6,"Odin",7,6,Vector3(6.2,2.5,48),PI*.8,16)
+	m.carry={3:-4}
+	m.hud.hide()
+	m.hud.set_process(false)
+	await run(47)
+	view(Vector3(1.6,3.4,37.5),Vector3(1.6,2.4,50))
+	await run(3)
+	await shot("Freunde")
+	view(Vector3(-2,9,30),Vector3(1,3,60))
+	await shot("Maeusebau")
+
+func laden():
+	m.enter()
+	m.s.money=5000.0
+	m.s.gems=9
+	m.s.tools=7
+	m.s.ups[0]=2
+	m.s.bots[0]=2
+	await icons()
+	for v in [[0,"Werkzeug"],[1,"Fahrzeuge"],[2,"Talente"],[3,"Maschinen"],[4,"Garderobe"],[5,"Laib"]]:
+		m.shop.show_shop(v[0])
+		await run(20)
+		await shot(v[1])
+
+func laibe():
+	m.enter()
+	m.hud.hide()
+	m.hud.set_process(false)
+	still()
+	m.hero.place(Vector3(0,.2,60))
+	for i in [4,5]:
+		m.s.loaf=i
+		m.start_loaf()
+		if i==5:
+			m.s.bots=[2,2,2,1,1]
+			for j in 5:m.cheese.carve(Vector3(5+j*2,3,37-j*3),4.5)
+		while m.cheese.busy():await process_frame
+		await run(200 if i==5 else 3)
+		var r=m.cheese.R
+		view(Vector3(r*.9,m.cheese.H+7,r*1.9+8),Vector3(0,m.cheese.H*.4,0))
+		await shot("Laib%d"%(i+1))
+
+func fahrt():
+	m.s.loaf=5
+	m.s.tools=4095
+	m.s.ups[0]=5
+	m.start_loaf()
+	m.enter()
+	await icons()
+	m.tool=7
+	m.hero.place(Vector3(0,.2,42),0)
+	m.autopilot={"wish":Vector3.FORWARD,"climb":false,"bite":true}
+	await run(190)
+	await shot("Bohrkart")
+	still()
+	var sheet=[["Fips",1,5,"Größter Vielfraß","2381 Einheiten Käse verputzt"],["Rosi",5,7,"Katzenspielzeug","4 Mal plattgemacht"],["Odin",7,6,"Raufbold","17 Mäuse verkloppt"],["Bert",2,12,"Flugmaus des Tages","9 Mal durch die Luft geflogen"]]
+	m.shop.show_results(["Emmentaler-Ecke",.46,512.0,sheet])
+	await run(130)
+	await shot("Abrechnung")

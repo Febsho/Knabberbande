@@ -1,18 +1,24 @@
 # Knabberbande
 
-Bis zu acht Mäuse bauen zusammen einen riesigen Käse ab. Im Mäusebau tauscht ihr Krümel gegen Werkzeuge, Fahrzeuge und Maschinen. Mit **T** verbessert ihr dort sechs gemeinsame Talente in je fünf Stufen.
+Ein Käse. Acht Mäuse. Eine sehr große Katze. Grabt euch gemeinsam durch riesige Laibe, findet die goldene Nadel und macht die Speisekammer leer.
 
-![Zu Fuß mit Spitzhacke](Galerie/HUD/ZuFuss.png)
+![Titelbild](Galerie/Friendslop/Titel.png)
 
-## Zwischen den Regalen
+## So läuft eine Runde
 
-Ein Laib mit 120 Einheiten Durchmesser liegt auf dem karierten Tuch. Knabbert euch durch 100 Schichten, sucht die drei Kerne jeder Schicht und bringt Haselnüsse aus den fünf Außenposten zurück zum Mäusebau. Die 30 Nusshaufen wachsen alle drei Minuten nach.
+1. **Graben.** Der Käse ist komplett verformbar. Jeder Biss hinterlässt ein echtes Loch, jeder Tunnel bleibt.
+2. **Abliefern.** Ist der Rucksack voll, geht es zurück zur Krümelwaage. Das Geld gehört der ganzen Bande.
+3. **Aufrüsten.** Im Mäusebau gibt es 6 Handwerkzeuge, 5 Fahrzeuge, 6 Talente, 5 Maschinentypen und 12 Hüte.
+4. **Nadel finden.** Irgendwo im Laib steckt die goldene Nadel. Schnüffeln mit **R** verrät, wie nah ihr seid. Tragt sie zur Waage und verputzt mindestens 32 % des Laibs, dann wartet der nächste.
 
-Mit **WASD** lauft ihr frei durch das Käselager. **Q** wechselt zwischen Zähnen und Handwerkzeugen. Fahrzeuge sind optional. Wählt im Bau ein Fahrzeug und steigt mit **X** ein oder aus. Beim Aussteigen habt ihr euer letztes Werkzeug wieder in der Hand.
+Dabei schaut regelmäßig die Katze vorbei. Wer sich bewegt und nicht im Käse steckt, bekommt die Pfote ab und verliert die halbe Beute. Freunde lassen sich boxen, hochheben und werfen, notfalls mit dem Mausekatapult.
 
-Mit **V** wechselt ihr zu Fuß die Perspektive. **M** öffnet die Karte, **H** zeigt die Steuerung und **Tab** öffnet das Freundemenü.
+| | |
+| --- | --- |
+| ![Tunnel graben](Galerie/Friendslop/Tunnel.png) | ![Die Katze](Galerie/Friendslop/Katze.png) |
+| ![Freunde werfen](Galerie/Friendslop/Freunde.png) | ![Mäusebau](Galerie/Friendslop/Maeusebau.png) |
 
-[Mäusebau](Galerie/HUD/Bau.png) · [Riesenlaib](Galerie/HUD/Abbau.png) · [Karte](Galerie/HUD/Map.png) · [Werkstatt](Galerie/HUD/Werkstatt.png) · [Talente](Galerie/HUD/Talente.png)
+Sechs Laibe mit eigener Form, vom [Roten Racker](Galerie/Friendslop/Laib.png) über den [Blauschimmel-Turm](Galerie/Friendslop/Laib5.png) bis zum [Gouda-Giganten](Galerie/Friendslop/Laib6.png). Danach geht es mit immer wertvolleren gereiften Laiben endlos weiter.
 
 ## Start in Godot
 
@@ -20,7 +26,7 @@ Mit **V** wechselt ihr zu Fuß die Perspektive. **M** öffnet die Karte, **H** z
 2. In Godot 4.7.2 (getestet) oder Godot ab 4.4.1 die Datei `GodotGame/project.godot` importieren.
 3. Den Import der Modelle abwarten und F5 drücken.
 
-Über **Tab → Freunde** kann eine Person hosten. Weitere Mäuse treten per IP über UDP-Port 27844 bei. Die [Spielanleitung](GodotGame/README.txt) erklärt Steuerung, Fortschritt, Spielstände und Netzwerk.
+Im Titelbild oder über **Tab** kann eine Person hosten. Weitere Mäuse treten per IP über UDP-Port 27844 bei. Die [Spielanleitung](GodotGame/README.txt) erklärt Steuerung, Fortschritt, Spielstände und Netzwerk.
 
 ## Blender-Modelle
 
@@ -33,13 +39,19 @@ Mit **V** wechselt ihr zu Fuß die Perspektive. **M** öffnet die Karte, **H** z
 ## Projektinhalte
 
 - [GodotGame](GodotGame) enthält die aktuelle Version samt GDScript, Szenen, Modellen und Audio.
-- [Galerie](Galerie) enthält die [aktuellen Bilder](Galerie/HUD) und frühere Ansichten aus Godot, darunter [Werkzeuge](Galerie/Werkzeugdetails.png), [Maschinen](Galerie/Maschinen.png) und den [früheren Talentatlas](Galerie/Gesamtansicht.png).
+- [Galerie](Galerie) enthält die [aktuellen Bilder](Galerie/Friendslop) und Ansichten früherer Versionen, darunter [Werkzeuge](Galerie/Werkzeugdetails.png), [Maschinen](Galerie/Maschinen.png) und den [früheren Talentatlas](Galerie/Gesamtansicht.png).
 - [Audio](Audio) enthält Musik und Knabbergeräusch als WAV-Originale.
 - [Browser](Browser) enthält den früheren Prototyp. Im Verzeichnis Browser mit Node.js 22 `npm ci` und `npm start` ausführen. Die Browserversion hat einen eigenen Server und eigene Spielstände.
-- [Studio](Studio) enthält das Skript für die Modellansichten. Unter Linux erzeugt `bash Studio/render.sh` mit Godot in einer Arbeitskopie die Bilder unter `Studio/Renders`.
+- [Studio](Studio) enthält die Test- und Bildskripte. Unter Linux erzeugt `bash Studio/render.sh` die Spielszenen unter `Studio/Renders`.
 
 Die Schrift [Fredoka](https://github.com/google/fonts/tree/main/ofl/fredoka) liegt als statische Variante mit [OFL-Lizenz](GodotGame/Fonts/OFL.txt) bei.
 
 ## Tests
 
-Im importierten Godot-Projekt startet `godot --headless --script res://Tests.gd` die Tests mit einem separaten Spielstand.
+`bash Studio/tests.sh` startet nach dem Import vier Läufe parallel mit eigenen Spielständen.
+
+- `rules` prüft Käsegeometrie, Käufe, Beute, Katze, Bomben und Spielstände.
+- `run` lässt einen blinden Testspieler zwei Laibe durchspielen.
+- `server` und `client` verbinden zwei echte Instanzen und vergleichen am Ende deren Käse.
+
+Einzeln geht es mit `godot --headless --fixed-fps 60 --script res://Tests.gd -- rules`.
